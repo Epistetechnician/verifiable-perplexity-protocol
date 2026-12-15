@@ -177,6 +177,8 @@ async function verifyReceiptFull(r) {
 
   const unsigned = Object.assign({}, r);
   delete unsigned.signature;
+  delete unsigned.pq_signatures;
+  delete unsigned.rekor_anchor;
   let sigRes;
   try {
     const canonBytes = new TextEncoder().encode(canonicalize(unsigned));
@@ -193,6 +195,25 @@ async function verifyReceiptFull(r) {
     const clean = r.canary_audit.status === "CLEAN";
     const cbpb = (r.canary_audit.canary_bits_per_byte_micro ?? r.canary_audit.canary_bpb_micro ?? 0) / 1e6;
     checks.push({ label: "Canary Contamination Audit", ok: clean, msg: `${r.canary_audit.status} (${cbpb.toFixed(3)} BPB)` });
+  }
+  if (r.pq_signatures) {
+    const hasMldsa = !!r.pq_signatures.mldsa87?.signature_hex;
+    const hasSlh = !!r.pq_signatures.slh_dsa?.signature_hex;
+    const slhAlg = r.pq_signatures.slh_dsa?.algorithm || "SLH-DSA";
+    checks.push({
+      label: "Post-Quantum Hybrid (v0.3)",
+      ok: hasMldsa && hasSlh,
+      msg: hasMldsa && hasSlh ? `ML-DSA-87 + ${slhAlg} attached (verify offline via vpp CLI)` : "Incomplete PQ bundle",
+    });
+  }
+  if (r.rekor_anchor) {
+    const idx = r.rekor_anchor.logIndex;
+    const hasProof = !!r.rekor_anchor.inclusionProof?.rootHash;
+    checks.push({
+      label: "Sigstore Rekor Anchor (v0.3)",
+      ok: Number.isInteger(idx) && hasProof,
+      msg: hasProof ? `logIndex #${idx} · RFC-6962 proof attached` : "Missing inclusion proof",
+    });
   }
   const allOk = checks.every(c => c.ok);
   return { allOk, checks };
