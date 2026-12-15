@@ -304,6 +304,24 @@ def cmd_challenge(args: argparse.Namespace) -> int:
     return 0 if challenge_receipt.overall_pass else 1
 
 
+def cmd_demo_closed_audit(args: argparse.Namespace) -> int:
+    from .closed_api import run_closed_api_peeking_demo
+
+    results = run_closed_api_peeking_demo()
+    print("=== VPP-Closed (T1.5) Causal Prefix-Only Anti-Peeking Audit Demo ===")
+    all_ok = True
+    for r in results:
+        status = "PASS" if r["passed_expectation"] else "FAIL"
+        all_ok = all_ok and bool(r["passed_expectation"])
+        print(
+            f"[{status}] {r['scenario']}\n"
+            f"       verdict={r['verdict']} (expected={r['expected']}) | "
+            f"exact={r['exact_hits']} censored_tail={r['censored_tail_hits']} | "
+            f"max_ln(E)={r['max_log_e']} vs thresh={r['threshold_log_e']}"
+        )
+    return 0 if all_ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m vpp", description="VPP T1 Reference Harness")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -423,6 +441,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Run the 5-attack adversarial fraud detection demonstration",
     )
     p_fd.set_defaults(func=cmd_demo_fraud)
+
+    p_cd = sub.add_parser(
+        "demo-closed-audit",
+        help="Run the VPP-Closed (T1.5) causal prefix-only anti-peeking & tail-censoring demo",
+    )
+    p_cd.set_defaults(func=cmd_demo_closed_audit)
 
     args = parser.parse_args(argv)
     return args.func(args)

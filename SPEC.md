@@ -230,3 +230,26 @@ To cryptographically bind `total_nll_micro_nats` and `total_positions` in $O(1)$
 3. Subtle downward shaving under $\pm 0.002$ nat bf16 hardware noise -> caught by `SpotCheckEProcess`.
 4. Post-hoc drand beacon cherry-picking -> caught by strict temporal ordering check.
 5. Synthetic canary memorization -> caught by `canary_audit` entropy floor.
+
+---
+
+## 9. VPP-Closed (v0.4 / T1.5: Privacy-Preserving Closed-API Auditing Without TEEs)
+
+Claim ceiling: `APIAttested-T1.5-ClosedWeight` (`vpp/closed_api.py`, `receipt_format = "vpp-closed-spotcheck-0.4"`).
+
+### 9.1 Information-Theoretic Anti-Peeking (Causal Prefix-Only Spot-Checks)
+During bulk `echo=true` scoring, a closed API receives $x_{1..T}$ at once and could peek ahead at $x_t$ to report fake low loss. For $k$ post-commitment `drand` quicknet BLS12-381 challenged positions $t$, the auditor sends **only the strict causal prefix $x_{1..t-1}$** (never $x_t$) and requests `top_logprobs = K`. By Shannon's source-coding theorem, no API can systematically beat its true predictive cross-entropy on an unseen token $x_t$.
+
+### 9.2 Censored Tail Lower-Bound Supermartingale Theorem
+Closed APIs return only top-$K$ next-token probabilities $q_{(1)} \ge \dots \ge q_{(K)}$:
+- If $x_t \in \text{top-}K$: exact causal NLL is $\text{NLL}_{\text{obs}}(x_t) = -\ln q(x_t)$.
+- If $x_t \notin \text{top-}K$: the true NLL satisfies the exact lower bound
+  $$\text{NLL}_{\text{true}}(x_t) \ge \text{NLL}_{\text{lb}} = -\ln\!\Big(\min\big(q_{(K)},\; 1 - \sum_{j=1}^K q_{(j)}\big)\Big).$$
+Feeding $\text{obs}_{\text{ep}} = \text{NLL}_{\text{obs}}$ for top-$K$ hits and $\text{obs}_{\text{ep}} = \max(\text{NLL}_{\text{claimed}}, \text{NLL}_{\text{lb}})$ for right-censored tail tokens into `SpotCheckEProcess` preserves exact supermartingale validity ($\mathbb{E}_{H_0}[1 + \lambda_t z_t \mid \mathcal{F}_{t-1}] \le 1$, zero false-positive inflation, zero drag on exact hits) while catching both subtle peeking and tail-loss capping.
+
+### 9.3 Three-Layer Privacy & Attribution Stack
+1. **Unlinkable Audit Identity (`zkAPI`):** Pluggable `key_provider` rotates ephemeral ZK-leased API keys (e.g., `ethereum/zkapi` OpenRouter leases) per query so providers cannot fingerprint benchmark auditor accounts.
+2. **Zero Corpus Leakage:** `ClosedSpotCheckReceipt` stores only `BLAKE3(prefix_utf8)` and `BLAKE3(target_token_utf8)` — zero raw user corpus text is published.
+3. **Verifiable Transcripts (`tlsn_attestation`):** Optional `TLSNotary` (zkTLS) attestation hook binds server-returned logprobs while redacting API keys and private prompt bytes.
+4. **Honest Ceiling:** Proves the API did not peek ahead or shave NLL on challenged positions; does not prove internal weight identity (a provider could theoretically serve a stronger hidden model).
+

@@ -1,13 +1,25 @@
-# VPP — Verifiable Perplexity Protocol (v0.3 T1 Reference Implementation)
+# VPP — Verifiable Perplexity Protocol (v0.4 T1 + T1.5 Closed-API Reference Implementation)
 
 Open-source, end-to-end verifiable measurement of pretraining cross-entropy loss.
 Design: [`docs/RFC-008.md`](docs/RFC-008.md) ·
 Specification: [`SPEC.md`](SPEC.md) · Launch writeup: [`writeup/LAUNCH.md`](writeup/LAUNCH.md) ·
 Interactive WebCrypto Verifier: [`docs/index.html`](docs/index.html)
 
-**Claim ceiling: `MachineAttested-T1-OpenWeight`** — machine-attested execution receipts over open
-weights, open corpus, and open harness. No TEE tier (T2), no STARK execution proofs (T3/T4), no
-on-chain anchoring yet. Every receipt carries this ceiling in machine-readable form.
+**Claim ceilings:** `MachineAttested-T1-OpenWeight` (open-weight models) and
+`APIAttested-T1.5-ClosedWeight` (closed-weight APIs via causal prefix-only auditing, no TEEs).
+Every receipt carries its ceiling in machine-readable form.
+
+## What's new in VPP v0.4 (VPP-Closed / T1.5 — Closed APIs Without TEEs)
+
+1. **Causal Prefix-Only Spot-Checking (`vpp/closed_api.py`, `python -m vpp demo-closed-audit`):**
+   Audits closed-weight APIs without TEEs or weight access by sending **only the strict causal prefix $x_{1..t-1}$** (never $x_t$) for `drand`-challenged positions $t$, defeating `echo=true` look-ahead peeking information-theoretically.
+2. **Exact Censored Tail Lower-Bound E-Process (`censored_nll_lower_bound_micro_nats`):**
+   Handles `top_logprobs=K` API censoring with zero false positives and zero drag on exact hits: when $x_t \notin \text{top-}K$, enforces $\text{NLL}_{\text{true}}(x_t) \ge -\ln(\min(q_{(K)}, 1 - \sum_{j=1}^K q_{(j)}))$ inside `SpotCheckEProcess`, catching both subtle peeking (`max_ln(E)=16.1`) and tail-loss capping (`max_ln(E)=17.3`) while keeping honest 33%-censored APIs at `max_ln(E)=0.0`.
+3. **3-Layer Privacy & Anti-Fingerprinting Stack:**
+   - **Zero corpus leakage:** `ClosedSpotCheckReceipt` commits only `BLAKE3(prefix)` and `BLAKE3(target)` — never raw private user text.
+   - **`zkAPI` ephemeral key rotation:** `OpenAICompatibleCausalBackend` accepts a pluggable `key_provider` to rotate unlinkable ZK-leased keys per query.
+   - **`TLSNotary` (zkTLS) hook:** Optional `tlsn_attestation` binds server-returned logprobs while redacting API keys and prompt bytes.
+   - Signed with **triple-hybrid Ed25519 + ML-DSA-87 + SLH-DSA** and offline-verified `drand` quicknet **BLS12-381**.
 
 ## What's new in VPP v0.3 (Cryptographic Hardening)
 
