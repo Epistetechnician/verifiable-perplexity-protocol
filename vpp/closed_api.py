@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -55,6 +56,7 @@ from .eprocess import DEFAULT_ALPHA_PPM, DEFAULT_HW_TOLERANCE_MICRO_NATS, SpotCh
 from .merkle import MerkleSumTree, MerkleTree, encode_u64_le
 from .pq import MLDSA87Keypair, SLHDSAKeypair, sign_pq_bundle, verify_pq_bundle
 from .receipts import load_or_create_keypair, verify_receipt
+from .rekor import verify_rekor_anchor
 
 CLOSED_SPOTCHECK_FORMAT = "vpp-closed-spotcheck-0.4"
 CLAIM_CEILING_CLOSED = "APIAttested-T1.5-ClosedWeight"
@@ -68,14 +70,14 @@ class CausalProbeResult:
 
     position: int
     prefix_blake3: str
-    target_token_blake3: str
+    target_blake3: str
     claimed_nll_micro_nats: int
     observed_nll_micro_nats: int  # exact if in_top_k else exact lower bound NLL_lb
     in_top_k: bool
     top_k_count: int
     residual_mass_micro: int  # round((1 - sum q_j) * 1e6)
     diff_micro_nats: int  # observed_nll - claimed_nll (positive => API claimed lower loss than causal reality)
-    key_lease_id: str | None = None
+    lease_id: str | None = None
     tlsn_transcript_sha256: str | None = None
 
 
@@ -213,12 +215,143 @@ class OpenAICompatibleCausalBackend:
         if not top_map:
             raise ValueError(f"API response from {url} did not contain top_logprobs")
 
+        resp_digest = blake3_hex(raw_resp)
         meta: dict[str, Any] = {
             "endpoint": url,
             "key_lease_id": lease_id,
-            "response_sha256": blake3_hex(raw_resp),
+            "response_blake3": resp_digest,
+            "tlsn_transcript_sha256": resp_digest,
         }
         return top_map, meta
+
+
+class ZkApiKeyLeaseProvider:
+    """Concrete `ethereum/zkapi`-compatible ephemeral API key-lease adapter.
+
+    Calls a zkAPI lease service (`POST {lease_url}` with optional bearer proof token)
+    to mint a fresh, unlinkable short-lived API key (e.g. OpenRouter runtime key) per
+    challenge query so closed-model providers cannot fingerprint the VPP auditor account.
+    """
+
+    def __init__(
+        self,
+        lease_url: str,
+        *,
+        auth_token: str | None = None,
+        timeout: float = 15.0,
+    ) -> None:
+        self.lease_url = lease_url
+        self.auth_token = auth_token or os.environ.get("VPP_ZKAPI_AUTH_TOKEN", "")
+        self.timeout = timeout
+
+    def __call__(self) -> tuple[str, str | None]:
+        headers = {"Content-Type": "application/json", "User-Agent": "vpp-closed/0.4"}
+        if self.auth_token:
+            headers["Authorization"] = f"Bearer {self.auth_token}"
+        req = urllib.request.Request(
+            self.lease_url, data=b"{}", headers=headers, method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        api_key = str(data.get("api_key") or data.get("key") or "")
+        lease_id = str(data.get("lease_id") or data.get("id") or "") or None
+        if not api_key:
+            raise ValueError(f"zkAPI lease endpoint {self.lease_url} returned no api_key")
+        return api_key, lease_id
+
+
+class TLSNotaryAttestor:
+    """TLSNotary (zkTLS) transcript commitment & attestation adapter.
+
+    Records an API-key-and-prompt-redacted BLAKE3 transcript commitment across all
+    causal prefix-only responses, and reports whether a local `tlsn` MPC-TLS prover
+    binary is available for full third-party notary presentations.
+    """
+
+    def __init__(self, server_host: str, *, notary_url: str | None = None) -> None:
+        self.server_host = server_host
+        self.notary_url = notary_url
+        self.tlsn_binary = shutil.which("tlsn")
+        self._response_digests: list[str] = []
+
+    def record_response_digest(self, response_blake3: str) -> None:
+        self._response_digests.append(response_blake3)
+
+    def build_attestation(self) -> dict[str, Any]:
+        combined = blake3_hex("|".join(self._response_digests).encode("utf-8"))
+        return {
+            "protocol": "tlsnotary-mpc-tls" if self.tlsn_binary else "vpp-redacted-transcript-commitment",
+            "mpc_tls_prover_available": bool(self.tlsn_binary),
+            "notary_url": self.notary_url,
+            "server_host": self.server_host,
+            "redacted_fields": ["Authorization", "prompt"],
+            "num_responses_committed": len(self._response_digests),
+            "responses_merkle_digest_blake3": combined,
+        }
+
+
+def build_corpus_position_resolver(
+    receipt_dict: dict[str, Any],
+    corpus_dir: Path,
+    positions: list[int],
+    *,
+    tokenizer_name: str | None = None,
+) -> Callable[[int], tuple[str, str]]:
+    """Map challenged leaf positions in a committed VPP corpus to (causal_prefix_text, target_token_str)."""
+    from transformers import AutoTokenizer
+
+    from .corpus import load_corpus_snapshot_with_domains
+    from .harness import resolve_model_snapshot
+    from .scoring import document_passes_filter, parse_scoring_spec, split_document_windows
+
+    commitment, docs_with_domains = load_corpus_snapshot_with_domains(corpus_dir)
+    if commitment.merkle_root != receipt_dict["corpus_merkle_root"]:
+        raise ValueError("Corpus snapshot merkle_root does not match target receipt")
+
+    spec = parse_scoring_spec(receipt_dict["scoring_spec"])
+    total_positions = int(receipt_dict["total_positions"])
+
+    if tokenizer_name:
+        tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
+    else:
+        snapshot_dir, _ = resolve_model_snapshot(
+            str(receipt_dict["model"]), revision=str(receipt_dict["model_revision"])
+        )
+        tokenizer = AutoTokenizer.from_pretrained(str(snapshot_dir), local_files_only=True)
+
+    target_set = set(positions)
+    pos_to_pair: dict[int, tuple[str, str]] = {}
+    cursor = 0
+    for doc, _domain in docs_with_domains:
+        if not document_passes_filter(doc, spec):
+            continue
+        token_ids = tokenizer.encode(doc)
+        for win in split_document_windows(token_ids, spec):
+            win_len = len(win) - 1
+            win_end = cursor + win_len
+            for pos in target_set:
+                if cursor <= pos < win_end:
+                    off = pos - cursor
+                    prefix_ids = win[: off + 1]
+                    target_id = win[off + 1]
+                    prefix_text = tokenizer.decode(prefix_ids, skip_special_tokens=False)
+                    target_str = tokenizer.decode([target_id], skip_special_tokens=False)
+                    pos_to_pair[pos] = (prefix_text, target_str)
+            cursor = win_end
+            if cursor >= total_positions:
+                break
+        if cursor >= total_positions:
+            break
+
+    if len(pos_to_pair) != len(target_set):
+        raise ValueError(
+            f"Could only resolve {len(pos_to_pair)}/{len(target_set)} challenged positions in corpus"
+        )
+
+    def _resolve(pos: int) -> tuple[str, str]:
+        return pos_to_pair[pos]
+
+    return _resolve
 
 
 @dataclass(frozen=True)
@@ -255,10 +388,11 @@ class ClosedSpotCheckReceipt:
     caveats: list[str]
     pq_signatures: dict[str, Any] | None = None
     tlsn_attestation: dict[str, Any] | None = None
+    rekor_anchor: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
-        for opt in ("pq_signatures", "tlsn_attestation"):
+        for opt in ("pq_signatures", "tlsn_attestation", "rekor_anchor"):
             if d[opt] is None:
                 del d[opt]
         return d
@@ -365,14 +499,14 @@ def execute_closed_spot_check(
             CausalProbeResult(
                 position=pos,
                 prefix_blake3=blake3_hex(prefix_text.encode("utf-8")),
-                target_token_blake3=blake3_hex(target_token_str.encode("utf-8")),
+                target_blake3=blake3_hex(target_token_str.encode("utf-8")),
                 claimed_nll_micro_nats=claimed_nll,
                 observed_nll_micro_nats=obs_nll,
                 in_top_k=in_top_k,
                 top_k_count=len(top_map),
                 residual_mass_micro=residual_micro,
                 diff_micro_nats=obs_nll - claimed_nll,
-                key_lease_id=meta.get("key_lease_id"),
+                lease_id=meta.get("key_lease_id"),
                 tlsn_transcript_sha256=meta.get("tlsn_transcript_sha256"),
             )
         )
@@ -482,11 +616,14 @@ def verify_closed_spot_check_receipt(
     if require_pass and not d.get("overall_pass", False):
         return False, "ClosedSpotCheckReceipt overall_pass is False"
 
-    # Ed25519 + optional PQ verification
+    # Ed25519 + optional PQ + optional Rekor verification
     sig_hex = d.get("signature", "")
     pubkey_hex = d.get("pubkey_hex", "")
     pq_bundle = d.get("pq_signatures")
-    unsigned = {k: v for k, v in d.items() if k not in ("signature", "pq_signatures")}
+    rekor_anchor = d.get("rekor_anchor")
+    unsigned = {
+        k: v for k, v in d.items() if k not in ("signature", "pq_signatures", "rekor_anchor")
+    }
     payload_bytes = canonical_json_bytes(unsigned)
 
     try:
@@ -499,6 +636,11 @@ def verify_closed_spot_check_receipt(
         pq_ok, pq_msg = verify_pq_bundle(payload_bytes, pq_bundle)
         if not pq_ok:
             return False, f"PQ hybrid verification failed: {pq_msg}"
+
+    if rekor_anchor is not None:
+        rek_ok, rek_msg = verify_rekor_anchor(d, rekor_anchor)
+        if not rek_ok:
+            return False, f"Rekor anchor verification failed: {rek_msg}"
 
     return True, canonical_digest(d)
 

@@ -322,6 +322,164 @@ def cmd_demo_closed_audit(args: argparse.Namespace) -> int:
     return 0 if all_ok else 1
 
 
+def cmd_closed_spot_check(args: argparse.Namespace) -> int:
+    from urllib.parse import urlparse
+
+    from .canon import canonical_digest as _cd
+    from .canon import canonical_json_bytes as _cjb
+    from .challenge import derive_challenge_positions, fetch_drand_round
+    from .closed_api import (
+        OpenAICompatibleCausalBackend,
+        TLSNotaryAttestor,
+        ZkApiKeyLeaseProvider,
+        build_corpus_position_resolver,
+        execute_closed_spot_check,
+    )
+    from .pq import MLDSA87Keypair, SLHDSAKeypair, sign_pq_bundle
+    from .receipts import load_or_create_keypair
+    from .rekor import anchor_receipt_to_rekor
+
+    receipt_path = Path(args.receipt)
+    receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
+    leaves_path = Path(args.leaves) if args.leaves else receipt_path.parent / "nll_leaves.bin.zst"
+    corpus_dir = (
+        Path(args.corpus)
+        if args.corpus
+        else VPP_ROOT / "artifacts" / "corpus" / receipt_dict["corpus_merkle_root"][:16]
+    )
+
+    beacon = fetch_drand_round(args.round, chain=args.chain)
+    target_digest = _cd(receipt_dict)
+    positions = derive_challenge_positions(
+        beacon.randomness,
+        target_digest,
+        receipt_dict["nll_merkle_root"],
+        int(receipt_dict["total_positions"]),
+        args.num_challenges,
+    )
+    resolver = build_corpus_position_resolver(
+        receipt_dict, corpus_dir, positions, tokenizer_name=args.tokenizer
+    )
+
+    key_provider = None
+    key_lease_mode = "static"
+    if args.zkapi_lease_url:
+        key_provider = ZkApiKeyLeaseProvider(args.zkapi_lease_url)
+        key_lease_mode = "zkapi-ephemeral"
+
+    api_model = args.model or receipt_dict["model"]
+    backend = OpenAICompatibleCausalBackend(
+        base_url=args.base_url,
+        model=api_model,
+        api_key=args.api_key,
+        key_provider=key_provider,
+        use_completions_endpoint=not args.chat,
+    )
+
+    key_path = Path(args.key) if args.key else VPP_ROOT / "keys" / "vpp_dev_ed25519.pem"
+    mldsa_kp = None
+    slh_kp = None
+    if args.pq:
+        mldsa_kp = MLDSA87Keypair.load_or_create(VPP_ROOT / "keys" / "vpp_dev_mldsa87.pem")
+        slh_kp = SLHDSAKeypair.load_or_create(VPP_ROOT / "keys" / "vpp_dev_slh_dsa.pem")
+
+    out_path = (
+        Path(args.output)
+        if args.output
+        else VPP_ROOT
+        / "artifacts"
+        / "challenges"
+        / f"{receipt_dict['model'].replace('/', '__')}_closed_spotcheck_round_{beacon.round}.json"
+    )
+
+    host = urlparse(args.base_url).netloc or args.base_url
+    attestor = TLSNotaryAttestor(host)
+
+    class _AttestedBackend:
+        def query_next_token_top_logprobs(self, prefix_text: str, *, top_k: int = 20):
+            top_map, meta = backend.query_next_token_top_logprobs(prefix_text, top_k=top_k)
+            if meta.get("response_blake3"):
+                attestor.record_response_digest(str(meta["response_blake3"]))
+            return top_map, meta
+
+    sc, _ = execute_closed_spot_check(
+        receipt_path,
+        leaves_path,
+        resolver,
+        _AttestedBackend(),
+        beacon,
+        key_path=key_path,
+        output_path=None,
+        num_challenges=args.num_challenges,
+        top_k=args.top_k,
+        hw_tolerance_micro_nats=args.hw_tolerance_micro_nats,
+        key_lease_mode=key_lease_mode,
+        tlsn_attestation=None,
+        mldsa_keypair=mldsa_kp,
+        slh_dsa_keypair=slh_kp,
+    )
+
+    sc_dict = sc.to_dict()
+    sc_dict["tlsn_attestation"] = attestor.build_attestation()
+    priv_key, _ = load_or_create_keypair(key_path)
+    unsigned = {
+        k: v for k, v in sc_dict.items() if k not in ("signature", "pq_signatures", "rekor_anchor")
+    }
+    payload_bytes = _cjb(unsigned)
+    sc_dict["signature"] = priv_key.sign(payload_bytes).hex()
+    if mldsa_kp is not None or slh_kp is not None:
+        sc_dict["pq_signatures"] = sign_pq_bundle(
+            payload_bytes, mldsa_keypair=mldsa_kp, slh_dsa_keypair=slh_kp
+        )
+
+    if args.anchor:
+        sc_dict["rekor_anchor"] = anchor_receipt_to_rekor(sc_dict)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(
+        json.dumps(sc_dict, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    digest = _cd(sc_dict)
+
+    ep = sc_dict["eprocess_transcript"]
+    print(f"VPP-Closed (T1.5) receipt written to {out_path}")
+    print(f"  claim_ceiling   : {sc_dict['claim_ceiling']}")
+    print(f"  drand round     : {sc_dict['drand_round']} ({args.chain}, BLS12-381 verified)")
+    print(
+        f"  probes          : {sc_dict['num_challenges']} "
+        f"(exact={sc_dict['exact_hits']}, censored_tail_lb={sc_dict['censored_lower_bound_hits']})"
+    )
+    print(
+        f"  e-process       : verdict={ep['verdict']} "
+        f"max_ln(E)={ep['max_log_e_micro'] / 1e6:.3f} "
+        f"thresh={ep['threshold_log_e_micro'] / 1e6:.3f}"
+    )
+    print(f"  key_lease_mode  : {sc_dict['key_lease_mode']}")
+    if "pq_signatures" in sc_dict:
+        print("  pq_signatures   : Ed25519 + ML-DSA-87 + SLH-DSA-SHA2-128s")
+    if "rekor_anchor" in sc_dict:
+        print(f"  rekor_anchor    : logIndex={sc_dict['rekor_anchor']['logIndex']}")
+    print(f"  digest          : {digest}")
+    return 0 if sc_dict["overall_pass"] else 1
+
+
+def cmd_verify_closed(args: argparse.Namespace) -> int:
+    from .closed_api import verify_closed_spot_check_receipt
+
+    d = json.loads(Path(args.receipt).read_text(encoding="utf-8"))
+    ok, msg = verify_closed_spot_check_receipt(d)
+    if ok:
+        print(f"VERIFIED (VPP-Closed T1.5): {args.receipt}")
+        print(
+            f"  digest={msg} | verdict={d['eprocess_transcript']['verdict']} | "
+            f"exact={d['exact_hits']} censored={d['censored_lower_bound_hits']}"
+        )
+        return 0
+    print(f"FAILED (VPP-Closed T1.5): {args.receipt} -> {msg}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m vpp", description="VPP T1 Reference Harness")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -447,6 +605,37 @@ def main(argv: list[str] | None = None) -> int:
         help="Run the VPP-Closed (T1.5) causal prefix-only anti-peeking & tail-censoring demo",
     )
     p_cd.set_defaults(func=cmd_demo_closed_audit)
+
+    p_cs = sub.add_parser(
+        "closed-spot-check",
+        help="Run a live VPP-Closed (T1.5) causal prefix-only spot-check against an OpenAI/OpenRouter-compatible API",
+    )
+    p_cs.add_argument("receipt", help="Target VPP receipt JSON path")
+    p_cs.add_argument("--base-url", required=True, help="OpenAI-compatible API base URL (e.g. https://openrouter.ai/api/v1)")
+    p_cs.add_argument("--model", default=None, help="API model identifier (defaults to target receipt model)")
+    p_cs.add_argument("--api-key", default=None, help="Static API key (or set OPENAI_API_KEY / OPENROUTER_API_KEY)")
+    p_cs.add_argument("--zkapi-lease-url", default=None, help="zkAPI ephemeral key-lease endpoint URL (rotates key per probe)")
+    p_cs.add_argument("--corpus", default=None, help="Committed corpus snapshot directory")
+    p_cs.add_argument("--leaves", default=None, help="Committed nll_leaves.bin.zst path")
+    p_cs.add_argument("--tokenizer", default=None, help="Optional HF tokenizer name override")
+    p_cs.add_argument("--round", type=int, default=None, help="Specific drand round (default: latest)")
+    p_cs.add_argument("--chain", choices=["quicknet", "mainnet"], default="quicknet", help="drand chain (default: quicknet)")
+    p_cs.add_argument("--num-challenges", type=int, default=32, help="Number of causal prefix probes (default: 32)")
+    p_cs.add_argument("--top-k", type=int, default=20, help="top_logprobs K requested from API (default: 20)")
+    p_cs.add_argument("--hw-tolerance-micro-nats", type=int, default=50_000, help="Cross-hardware tolerance in micro-nats")
+    p_cs.add_argument("--chat", action="store_true", help="Use /chat/completions instead of /completions")
+    p_cs.add_argument("--key", default=None, help="Ed25519 signing key PEM path")
+    p_cs.add_argument("--pq", action="store_true", help="Co-sign with ML-DSA-87 + SLH-DSA-SHA2-128s")
+    p_cs.add_argument("--anchor", action="store_true", help="Anchor the closed spot-check receipt to Sigstore Rekor")
+    p_cs.add_argument("--output", default=None, help="Output receipt JSON path")
+    p_cs.set_defaults(func=cmd_closed_spot_check)
+
+    p_vc = sub.add_parser(
+        "verify-closed",
+        help="Verify a VPP-Closed (T1.5) causal prefix-only spot-check receipt offline",
+    )
+    p_vc.add_argument("receipt", help="Path to closed spot-check receipt JSON")
+    p_vc.set_defaults(func=cmd_verify_closed)
 
     args = parser.parse_args(argv)
     return args.func(args)

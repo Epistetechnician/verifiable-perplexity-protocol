@@ -221,3 +221,57 @@ def test_closed_spot_check_end_to_end_http_privacy_pq_and_bls(tmp_path: Path):
         assert not ok_t
     finally:
         server.shutdown()
+
+
+def test_zkapi_lease_provider_and_tlsn_attestor_and_live_receipt() -> None:
+    from vpp.closed_api import TLSNotaryAttestor, ZkApiKeyLeaseProvider
+
+    counter = 0
+
+    class LeaseHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            nonlocal counter
+            counter += 1
+            raw = json.dumps({"api_key": f"sk-zk-{counter}", "lease_id": f"lease-{counter}"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    srv = HTTPServer(("127.0.0.1", 0), LeaseHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        provider = ZkApiKeyLeaseProvider(f"http://127.0.0.1:{port}/zkapi/lease")
+        k1, l1 = provider()
+        k2, l2 = provider()
+        assert (k1, l1) == ("sk-zk-1", "lease-1")
+        assert (k2, l2) == ("sk-zk-2", "lease-2")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    att = TLSNotaryAttestor("api.example.com")
+    att.record_response_digest("aa" * 32)
+    att.record_response_digest("bb" * 32)
+    att_dict = att.build_attestation()
+    assert att_dict["server_host"] == "api.example.com"
+    assert att_dict["num_responses_committed"] == 2
+    assert "Authorization" in att_dict["redacted_fields"]
+
+    live_receipt = Path(__file__).resolve().parent.parent / (
+        "artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json"
+    )
+    if live_receipt.exists():
+        d = json.loads(live_receipt.read_text(encoding="utf-8"))
+        ok, msg = verify_closed_spot_check_receipt(d)
+        assert ok, f"Live VPP-Closed receipt failed offline verification: {msg}"
+        assert d["eprocess_transcript"]["verdict"] == "CONSISTENT"
+        assert "rekor_anchor" in d
+        assert "pq_signatures" in d
+

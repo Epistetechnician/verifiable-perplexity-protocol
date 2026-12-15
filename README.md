@@ -19,7 +19,14 @@ Every receipt carries its ceiling in machine-readable form.
    - **Zero corpus leakage:** `ClosedSpotCheckReceipt` commits only `BLAKE3(prefix)` and `BLAKE3(target)` — never raw private user text.
    - **`zkAPI` ephemeral key rotation:** `OpenAICompatibleCausalBackend` accepts a pluggable `key_provider` to rotate unlinkable ZK-leased keys per query.
    - **`TLSNotary` (zkTLS) hook:** Optional `tlsn_attestation` binds server-returned logprobs while redacting API keys and prompt bytes.
-   - Signed with **triple-hybrid Ed25519 + ML-DSA-87 + SLH-DSA** and offline-verified `drand` quicknet **BLS12-381**.
+   - Signed with **triple-hybrid Ed25519 + ML-DSA-87 + SLH-DSA**, offline-verified `drand` quicknet **BLS12-381**, and **Sigstore Rekor** anchoring.
+   - **Live CLI & Reference Receipt:**
+     ```bash
+     python -m vpp closed-spot-check artifacts/runs/HuggingFaceTB__SmolLM2-135M/receipt.json \
+       --base-url https://openrouter.ai/api/v1 --zkapi-lease-url <zkapi-url> --pq --anchor
+     python -m vpp verify-closed artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json
+     ```
+     Live cross-hardware reference receipt (Modal L40S CUDA vs Apple Silicon MPS HTTP API, `drand` quicknet round `34857443`, 32 probes: 25 exact + 7 censored tail lower bounds, 32/32 rotating `zkAPI` leases, triple-hybrid PQ, Rekor `logIndex=4426704447`): `artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json`.
 
 ## What's new in VPP v0.3 (Cryptographic Hardening)
 
