@@ -374,6 +374,8 @@ def cmd_closed_spot_check(args: argparse.Namespace) -> int:
         api_key=args.api_key,
         key_provider=key_provider,
         use_completions_endpoint=not args.chat,
+        reasoning_effort=args.reasoning_effort,
+        system_prompt=args.system_prompt,
     )
 
     key_path = Path(args.key) if args.key else VPP_ROOT / "keys" / "vpp_dev_ed25519.pem"
@@ -624,6 +626,8 @@ def main(argv: list[str] | None = None) -> int:
     p_cs.add_argument("--top-k", type=int, default=20, help="top_logprobs K requested from API (default: 20)")
     p_cs.add_argument("--hw-tolerance-micro-nats", type=int, default=50_000, help="Cross-hardware tolerance in micro-nats")
     p_cs.add_argument("--chat", action="store_true", help="Use /chat/completions instead of /completions")
+    p_cs.add_argument("--reasoning-effort", default=None, help="Optional reasoning_effort (e.g. 'none' for gpt-5.*)")
+    p_cs.add_argument("--system-prompt", default=None, help="Optional verbatim continuation system prompt for chat APIs")
     p_cs.add_argument("--key", default=None, help="Ed25519 signing key PEM path")
     p_cs.add_argument("--pq", action="store_true", help="Co-sign with ML-DSA-87 + SLH-DSA-SHA2-128s")
     p_cs.add_argument("--anchor", action="store_true", help="Anchor the closed spot-check receipt to Sigstore Rekor")

@@ -26,6 +26,7 @@ Every receipt carries its ceiling in machine-readable form.
        --base-url https://openrouter.ai/api/v1 --zkapi-lease-url <zkapi-url> --pq --anchor
      python -m vpp verify-closed artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json
      ```
+     Live third-party closed-model audit (`gpt-5.6-luna` on `https://api.openai.com/v1/chat/completions`, `top_logprobs=5`, `drand` quicknet round `34857705`, 20 causal probes: 4 exact + 16 censored tail lower bounds, triple-hybrid PQ, Rekor `logIndex=4426898731`): `artifacts/challenges/openai__gpt-5.6-luna_closed_spotcheck_live.json` (baseline receipt Rekor `logIndex=4426891881`: `artifacts/runs/openai__gpt-5.6-luna/receipt.json`).
      Live cross-hardware reference receipt (Modal L40S CUDA vs Apple Silicon MPS HTTP API, `drand` quicknet round `34857443`, 32 probes: 25 exact + 7 censored tail lower bounds, 32/32 rotating `zkAPI` leases, triple-hybrid PQ, Rekor `logIndex=4426704447`): `artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json`.
 
 ## What's new in VPP v0.3 (Cryptographic Hardening)

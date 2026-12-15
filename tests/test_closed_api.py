@@ -275,3 +275,18 @@ def test_zkapi_lease_provider_and_tlsn_attestor_and_live_receipt() -> None:
         assert "rekor_anchor" in d
         assert "pq_signatures" in d
 
+    def test_committed_live_openai_luna_receipt_verifies_offline(self) -> None:
+        p = Path("artifacts/challenges/openai__gpt-5.6-luna_closed_spotcheck_live.json")
+        if not p.exists():
+            return
+        d = json.loads(p.read_text(encoding="utf-8"))
+        ok, msg = verify_closed_spot_check_receipt(d)
+        assert ok, msg
+        assert d["model"] == "gpt-5.6-luna"
+        assert d["eprocess_transcript"]["verdict"] == "CONSISTENT"
+        assert d["exact_hits"] == 4
+        assert d["censored_lower_bound_hits"] == 16
+        assert "rekor_anchor" in d
+        assert "pq_signatures" in d
+
+

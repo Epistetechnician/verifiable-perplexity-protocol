@@ -148,13 +148,25 @@ class OpenAICompatibleCausalBackend:
         key_provider: Callable[[], tuple[str, str | None]] | None = None,
         timeout: float = 30.0,
         use_completions_endpoint: bool = True,
+        reasoning_effort: str | None = None,
+        system_prompt: str | None = None,
+        max_completion_tokens: int = 16,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
-        self._static_key = api_key or os.environ.get("VPP_CLOSED_API_KEY", "")
+        self._static_key = (
+            api_key
+            or os.environ.get("VPP_CLOSED_API_KEY")
+            or os.environ.get("OPENAI_API_KEY")
+            or os.environ.get("OPENROUTER_API_KEY")
+            or ""
+        )
         self._key_provider = key_provider
         self.timeout = timeout
         self.use_completions_endpoint = use_completions_endpoint
+        self.reasoning_effort = reasoning_effort
+        self.system_prompt = system_prompt
+        self.max_completion_tokens = int(max_completion_tokens)
 
     def _get_key(self) -> tuple[str, str | None]:
         if self._key_provider is not None:
@@ -170,7 +182,7 @@ class OpenAICompatibleCausalBackend:
         key, lease_id = self._get_key()
         if self.use_completions_endpoint:
             url = f"{self.base_url}/completions"
-            body = {
+            body: dict[str, Any] = {
                 "model": self.model,
                 "prompt": prefix_text,
                 "max_tokens": 1,
@@ -179,14 +191,20 @@ class OpenAICompatibleCausalBackend:
             }
         else:
             url = f"{self.base_url}/chat/completions"
+            messages: list[dict[str, str]] = []
+            if self.system_prompt:
+                messages.append({"role": "system", "content": self.system_prompt})
+            messages.append({"role": "user", "content": prefix_text})
             body = {
                 "model": self.model,
-                "messages": [{"role": "user", "content": prefix_text}],
-                "max_tokens": 1,
+                "messages": messages,
+                "max_completion_tokens": self.max_completion_tokens,
                 "temperature": 0.0,
                 "logprobs": True,
                 "top_logprobs": int(top_k),
             }
+            if self.reasoning_effort:
+                body["reasoning_effort"] = self.reasoning_effort
 
         raw_req = json.dumps(body).encode("utf-8")
         headers = {"Content-Type": "application/json", "User-Agent": "vpp-closed/0.4"}
