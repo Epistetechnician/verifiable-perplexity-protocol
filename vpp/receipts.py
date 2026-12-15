@@ -95,10 +95,20 @@ class VPPReceipt:
     env_versions: dict[str, Any] | None = None
     domain_metrics: dict[str, Any] | None = None
     canary_audit: dict[str, Any] | None = None
+    # Optional v0.3 cryptographic hardening fields (ML-DSA-87 + SLH-DSA + Rekor anchor)
+    pq_signatures: dict[str, Any] | None = None
+    rekor_anchor: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
-        for opt in ("nll_sum_merkle_root", "env_versions", "domain_metrics", "canary_audit"):
+        for opt in (
+            "nll_sum_merkle_root",
+            "env_versions",
+            "domain_metrics",
+            "canary_audit",
+            "pq_signatures",
+            "rekor_anchor",
+        ):
             if d[opt] is None:
                 del d[opt]
         return d
@@ -117,22 +127,58 @@ class VPPReceipt:
 
 
 def _unsigned_payload(receipt_dict: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in receipt_dict.items() if k != "signature"}
+    return {
+        k: v
+        for k, v in receipt_dict.items()
+        if k not in ("signature", "pq_signatures", "rekor_anchor")
+    }
 
 
 def sign_receipt(
     unsigned_fields: dict[str, Any],
     private_key: Ed25519PrivateKey,
     pubkey_hex: str,
+    *,
+    mldsa_keypair: Any | None = None,
+    slh_dsa_keypair: Any | None = None,
 ) -> VPPReceipt:
-    """Attach pubkey_hex and Ed25519 signature over canonical unsigned receipt bytes."""
+    """Attach pubkey_hex, Ed25519 signature, and optional PQ hybrid signatures (ML-DSA-87 + SLH-DSA)."""
     payload = dict(unsigned_fields)
     payload["pubkey_hex"] = pubkey_hex
     payload.pop("signature", None)
+    payload.pop("pq_signatures", None)
+    payload.pop("rekor_anchor", None)
     msg = canonical_json_bytes(payload)
     sig_hex = private_key.sign(msg).hex()
     payload["signature"] = sig_hex
+    if mldsa_keypair is not None or slh_dsa_keypair is not None:
+        from .pq import sign_pq_bundle
+
+        payload["pq_signatures"] = sign_pq_bundle(
+            msg,
+            mldsa_keypair=mldsa_keypair,
+            slh_dsa_keypair=slh_dsa_keypair,
+        )
     return VPPReceipt.from_dict(payload)
+
+
+def attach_pq_signatures(
+    receipt: VPPReceipt | dict[str, Any],
+    *,
+    mldsa_keypair: Any | None = None,
+    slh_dsa_keypair: Any | None = None,
+) -> VPPReceipt:
+    """Co-sign an existing signed receipt with ML-DSA-87 and/or SLH-DSA without altering its Ed25519 signature."""
+    from .pq import sign_pq_bundle
+
+    d = receipt.to_dict() if isinstance(receipt, VPPReceipt) else dict(receipt)
+    msg = canonical_json_bytes(_unsigned_payload(d))
+    d["pq_signatures"] = sign_pq_bundle(
+        msg,
+        mldsa_keypair=mldsa_keypair,
+        slh_dsa_keypair=slh_dsa_keypair,
+    )
+    return VPPReceipt.from_dict(d)
 
 
 def verify_receipt(
@@ -194,6 +240,22 @@ def verify_receipt(
         pub_key.verify(sig_bytes, msg)
     except (ValueError, TypeError, InvalidSignature) as exc:
         return False, f"Signature verification failed: {exc}"
+
+    # Verify optional v0.3 post-quantum hybrid signatures (ML-DSA-87 + SLH-DSA)
+    if "pq_signatures" in d and d["pq_signatures"] is not None:
+        from .pq import verify_pq_bundle
+
+        pq_ok, pq_msg = verify_pq_bundle(msg, d["pq_signatures"])
+        if not pq_ok:
+            return False, pq_msg
+
+    # Verify optional v0.3 Rekor transparency-log anchor
+    if "rekor_anchor" in d and d["rekor_anchor"] is not None:
+        from .rekor import verify_rekor_anchor
+
+        rek_ok, rek_msg = verify_rekor_anchor(d, d["rekor_anchor"])
+        if not rek_ok:
+            return False, rek_msg
 
     return True, blake3_hex(canonical_json_bytes(d))
 

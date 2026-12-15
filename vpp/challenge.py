@@ -73,10 +73,72 @@ DRAND_ENDPOINTS: tuple[str, ...] = (
 DRAND_MAINNET_GENESIS = 1595431050
 DRAND_MAINNET_PERIOD = 30
 
-# drand quicknet (unchained, 3s period, BLS12-381 G1 signatures)
+# drand quicknet (unchained, 3s period, BLS12-381 G1 signatures, RFC-9380)
 DRAND_QUICKNET_CHAIN_HASH = "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971"
 DRAND_QUICKNET_GENESIS = 1692803367
 DRAND_QUICKNET_PERIOD = 3
+DRAND_QUICKNET_PUBKEY_HEX = (
+    "83cf0f2896adee7eb8b5f01fcad3912212c437e0073e911fb90022d3e760183c8"
+    "c4b450b6a0a6c3ac6a5776a2d1064510d1fec758c921cc22b0e17e63aaf4bcb5"
+    "ed66304de9cf809bd274ca73bab4af5a6e9c76a4bc09e76eae8991ef5ece45a"
+)
+DRAND_QUICKNET_DST = b"BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_"
+
+
+def verify_drand_quicknet_bls(
+    round_num: int,
+    signature_hex: str,
+    randomness_hex: str,
+    *,
+    pubkey_hex: str = DRAND_QUICKNET_PUBKEY_HEX,
+) -> tuple[bool, str]:
+    """Offline BLS12-381 threshold signature verification for drand quicknet (bls-unchained-g1-rfc9380).
+
+    Verifies:
+      1. SHA-256(signature) == randomness
+      2. Subgroup membership of pk_G2 and sig_G1
+      3. Pairing equation e(sig_G1, -G2) * e(H_G1(SHA256(u64_be(round))), pk_G2) == 1
+    """
+    try:
+        from py_ecc.bls.g2_primitives import pubkey_to_G1, signature_to_G2, subgroup_check
+        from py_ecc.bls.hash_to_curve import hash_to_G1
+        from py_ecc.optimized_bls12_381 import FQ12, G2, neg, pairing
+    except ImportError as exc:
+        return False, f"py_ecc not installed for offline BLS12-381 verification: {exc}"
+
+    try:
+        sig_bytes = bytes.fromhex(signature_hex)
+        pk_bytes = bytes.fromhex(pubkey_hex)
+    except ValueError as exc:
+        return False, f"Malformed hex in drand BLS inputs: {exc}"
+
+    if len(sig_bytes) != 48:
+        return False, f"Expected 48-byte G1 signature, got {len(sig_bytes)} bytes"
+    if len(pk_bytes) != 96:
+        return False, f"Expected 96-byte G2 public key, got {len(pk_bytes)} bytes"
+
+    computed_rand = hashlib.sha256(sig_bytes).hexdigest()
+    if computed_rand != randomness_hex.lower():
+        return (
+            False,
+            f"drand randomness ({randomness_hex}) != SHA256(signature) ({computed_rand})",
+        )
+
+    try:
+        pk_G2 = signature_to_G2(pk_bytes)
+        sig_G1 = pubkey_to_G1(sig_bytes)
+    except Exception as exc:
+        return False, f"BLS12-381 point decompression failed: {exc}"
+
+    if not subgroup_check(pk_G2) or not subgroup_check(sig_G1):
+        return False, "BLS12-381 subgroup check failed"
+
+    msg = hashlib.sha256(struct.pack(">Q", int(round_num))).digest()
+    h_G1 = hash_to_G1(msg, DRAND_QUICKNET_DST, hashlib.sha256)
+
+    if (pairing(neg(G2), sig_G1) * pairing(pk_G2, h_G1)) != FQ12.one():
+        return False, f"drand quicknet BLS12-381 pairing check failed for round {round_num}"
+    return True, f"Verified drand quicknet BLS12-381 round {round_num}"
 
 
 class DrandFetchError(RuntimeError):
@@ -146,15 +208,25 @@ def fetch_drand_round(
     timeout: float = 10.0,
     genesis_time: int | None = None,
     period: int | None = None,
+    chain: str = "mainnet",
+    verify_bls: bool = True,
 ) -> DrandBeacon:
     """Fetch a drand round (or latest if round_num is None).
 
+    Supports `chain="quicknet"` (3s period, offline BLS12-381 verified) and `chain="mainnet"` (30s).
     Raises `DrandFetchError` if all endpoints fail. Never falls back to local randomness.
     """
-    if genesis_time is None or period is None:
-        genesis_time, period = fetch_drand_info(endpoints, timeout=timeout)
+    is_quicknet = chain == "quicknet" or chain == DRAND_QUICKNET_CHAIN_HASH
+    chain_prefix = f"/{DRAND_QUICKNET_CHAIN_HASH}" if is_quicknet else ""
+    chain_hash = DRAND_QUICKNET_CHAIN_HASH if is_quicknet else ""
 
-    path = "/public/latest" if round_num is None else f"/public/{round_num}"
+    if genesis_time is None or period is None:
+        if is_quicknet:
+            genesis_time, period = DRAND_QUICKNET_GENESIS, DRAND_QUICKNET_PERIOD
+        else:
+            genesis_time, period = fetch_drand_info(endpoints, timeout=timeout)
+
+    path = f"{chain_prefix}/public/latest" if round_num is None else f"{chain_prefix}/public/{round_num}"
     errors: list[str] = []
     for base in endpoints:
         url = f"{base.rstrip('/')}{path}"
@@ -167,12 +239,17 @@ def fetch_drand_round(
             bytes.fromhex(rand_hex)  # validate hex
             ts = drand_round_timestamp(r, genesis_time=genesis_time, period=period)
             sig_hex = str(data.get("signature", "")).lower()
+            if is_quicknet and verify_bls:
+                bls_ok, bls_msg = verify_drand_quicknet_bls(r, sig_hex, rand_hex)
+                if not bls_ok:
+                    raise ValueError(f"Offline BLS12-381 verification failed: {bls_msg}")
             return DrandBeacon(
                 round=r,
                 randomness=rand_hex,
                 timestamp_unix=ts,
                 endpoint=base,
                 signature=sig_hex,
+                chain_hash=chain_hash,
             )
         except Exception as exc:
             errors.append(f"{url}: {exc}")
@@ -190,9 +267,15 @@ def wait_for_drand_round(
     poll_interval: float = 5.0,
     max_wait_seconds: float = 600.0,
     timeout: float = 10.0,
+    chain: str = "mainnet",
 ) -> DrandBeacon:
     """Poll drand endpoints until `target_round` is published or `max_wait_seconds` elapses."""
-    genesis_time, period = fetch_drand_info(endpoints, timeout=timeout)
+    is_quicknet = chain == "quicknet" or chain == DRAND_QUICKNET_CHAIN_HASH
+    if is_quicknet:
+        genesis_time, period = DRAND_QUICKNET_GENESIS, DRAND_QUICKNET_PERIOD
+        poll_interval = min(poll_interval, 2.0)
+    else:
+        genesis_time, period = fetch_drand_info(endpoints, timeout=timeout)
     target_ts = drand_round_timestamp(target_round, genesis_time=genesis_time, period=period)
     deadline = time.monotonic() + max_wait_seconds
 
@@ -214,6 +297,7 @@ def wait_for_drand_round(
                 timeout=timeout,
                 genesis_time=genesis_time,
                 period=period,
+                chain=chain,
             )
         except DrandFetchError:
             if time.monotonic() >= deadline:
@@ -327,16 +411,24 @@ class ChallengeReceipt:
     signature: str
     pubkey_hex: str
     claim_ceiling: str
+    drand_signature: str | None = None
+    drand_chain_hash: str | None = None
+    drand_endpoint: str | None = None
+    caveats: list[str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        for opt in ("drand_signature", "drand_chain_hash", "drand_endpoint", "caveats"):
+            if d[opt] is None:
+                del d[opt]
+        return d
 
     def digest(self) -> str:
         return canonical_digest(self.to_dict())
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "ChallengeReceipt":
-        return cls(**{k: d[k] for k in cls.__dataclass_fields__})
+        return cls(**{k: d[k] for k in cls.__dataclass_fields__ if k in d})
 
 
 def sign_challenge_receipt(
@@ -358,6 +450,7 @@ def verify_challenge_receipt(
     expected_prev_digest: str | None = None,
     check_prev_digest: bool = False,
     require_pass: bool = True,
+    require_bls: bool = False,
 ) -> tuple[bool, str]:
     d = receipt.to_dict() if isinstance(receipt, ChallengeReceipt) else dict(receipt)
 
@@ -377,6 +470,20 @@ def verify_challenge_receipt(
         check_beacon_ordering(str(d["target_receipt_timestamp"]), beacon_unix)
     except Exception as exc:
         return False, f"Beacon ordering check failed: {exc}"
+
+    # Offline BLS12-381 verification for drand quicknet beacons
+    chain_hash = str(d.get("drand_chain_hash") or "")
+    drand_sig = str(d.get("drand_signature") or "")
+    if chain_hash == DRAND_QUICKNET_CHAIN_HASH and drand_sig:
+        bls_ok, bls_msg = verify_drand_quicknet_bls(
+            int(d["drand_round"]),
+            drand_sig,
+            str(d["drand_randomness"]),
+        )
+        if not bls_ok:
+            return False, f"drand quicknet BLS verification failed: {bls_msg}"
+    elif require_bls:
+        return False, "require_bls=True but receipt does not contain a drand quicknet BLS signature"
 
     if require_pass and not bool(d.get("overall_pass")):
         return False, "Challenge receipt overall_pass is False"

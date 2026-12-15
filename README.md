@@ -1,4 +1,4 @@
-# VPP — Verifiable Perplexity Protocol (v0.2 T1 Reference Implementation)
+# VPP — Verifiable Perplexity Protocol (v0.3 T1 Reference Implementation)
 
 Open-source, end-to-end verifiable measurement of pretraining cross-entropy loss.
 Design: [`docs/RFC-008.md`](docs/RFC-008.md) ·
@@ -8,6 +8,23 @@ Interactive WebCrypto Verifier: [`docs/index.html`](docs/index.html)
 **Claim ceiling: `MachineAttested-T1-OpenWeight`** — machine-attested execution receipts over open
 weights, open corpus, and open harness. No TEE tier (T2), no STARK execution proofs (T3/T4), no
 on-chain anchoring yet. Every receipt carries this ceiling in machine-readable form.
+
+## What's new in VPP v0.3 (Cryptographic Hardening)
+
+1. **Triple-Hybrid Post-Quantum Receipt Signatures (`vpp/pq.py`, `python -m vpp pq-sign`):**
+   Receipts can be co-signed with **Ed25519** (classical ECC) + **ML-DSA-87** (NIST FIPS 204, lattice) +
+   **SLH-DSA-SHA2-128s** (NIST FIPS 205, stateless hash-based via OpenSSL 3.5+/4.x). Forging a v0.3
+   triple-hybrid receipt requires simultaneously breaking elliptic curves, structured lattices, AND
+   SHA-256 hash security. All v0.1 and v0.2 Ed25519-only receipts remain 100% backward-compatible.
+2. **Offline `drand` Quicknet BLS12-381 Verification (`vpp/challenge.py`):**
+   Pins the `drand` quicknet (`bls-unchained-g1-rfc9380`) 96-byte G2 public key and verifies every
+   quicknet beacon signature offline (`SHA256(sig) == randomness`, G1/G2 subgroup checks, RFC-9380
+   `hash_to_G1`, and BLS12-381 pairing) inside both `fetch_drand_round(..., chain="quicknet")` and
+   `verify_challenge_receipt` — eliminating HTTPS relay trust.
+3. **Sigstore / Rekor Public Transparency-Log Anchoring (`vpp/rekor.py`, `python -m vpp anchor`):**
+   Anchors `SHA256(canonical_json_bytes(receipt))` as a Rekor `hashedrekord` v0.0.1 entry and
+   verifies the returned **RFC-6962 Merkle inclusion proof** and checkpoint root completely offline
+   inside `python -m vpp verify` (proving receipt existence before any challenge beacon round).
 
 ## What's new in VPP v0.2 (Hardening & Frontier Upgrades)
 

@@ -115,15 +115,20 @@ def cmd_spot_check(args: argparse.Namespace) -> int:
             if args.round is not None:
                 target_round = int(args.round)
             else:
-                latest = fetch_drand_round(None)
+                latest = fetch_drand_round(None, chain=args.chain)
                 target_round = latest.round + max(1, int(args.lead_rounds))
-                print(f"Latest drand round is {latest.round}; waiting for future round {target_round}...", flush=True)
-            beacon = wait_for_drand_round(target_round, max_wait_seconds=float(args.max_wait))
+                print(
+                    f"Latest drand ({args.chain}) round is {latest.round}; waiting for future round {target_round}...",
+                    flush=True,
+                )
+            beacon = wait_for_drand_round(
+                target_round, max_wait_seconds=float(args.max_wait), chain=args.chain
+            )
         else:
             if args.round is None:
                 print("FAIL: --round is required unless --fetch is specified", file=sys.stderr)
                 return 2
-            beacon = fetch_drand_round(int(args.round))
+            beacon = fetch_drand_round(int(args.round), chain=args.chain)
 
         receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
         slug = model_slug(receipt_dict["model"])
@@ -163,6 +168,69 @@ def cmd_spot_check(args: argparse.Namespace) -> int:
     )
     print(f"SpotCheckReceipt saved to: {out_path} (digest={digest})")
     return 0 if sc_receipt["overall_pass"] else 1
+
+
+def cmd_pq_sign(args: argparse.Namespace) -> int:
+    from .pq import DEFAULT_SLH_DSA_ALGORITHM, MLDSA87Keypair, SLHDSAKeypair
+    from .receipts import attach_pq_signatures, save_receipt
+
+    receipt_path = Path(args.receipt)
+    receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
+    ok, msg = verify_receipt(receipt_dict)
+    if not ok:
+        print(f"FAIL: receipt failed verification before PQ signing: {msg}", file=sys.stderr)
+        return 1
+
+    mldsa_kp = MLDSA87Keypair.load_or_create(Path(args.mldsa_key))
+    slh_kp = SLHDSAKeypair.load_or_create(
+        Path(args.slh_dsa_key), algorithm=args.slh_dsa_alg or DEFAULT_SLH_DSA_ALGORITHM
+    )
+    upgraded = attach_pq_signatures(
+        receipt_dict, mldsa_keypair=mldsa_kp, slh_dsa_keypair=slh_kp
+    )
+    ok_after, digest = verify_receipt(upgraded)
+    if not ok_after:
+        print(f"FAIL: PQ-signed receipt failed verification: {digest}", file=sys.stderr)
+        return 1
+
+    out_path = Path(args.output) if args.output else receipt_path
+    save_receipt(upgraded, out_path)
+    print(f"OK: triple-hybrid signed (Ed25519 + ML-DSA-87 + {slh_kp.algorithm}) -> {out_path}")
+    print(f"Digest: {digest}")
+    return 0
+
+
+def cmd_anchor(args: argparse.Namespace) -> int:
+    from .receipts import VPPReceipt, save_receipt
+    from .rekor import DEFAULT_REKOR_URL, anchor_receipt_to_rekor, verify_rekor_anchor
+
+    receipt_path = Path(args.receipt)
+    receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
+    ok, msg = verify_receipt(receipt_dict)
+    if not ok:
+        print(f"FAIL: receipt failed verification before anchoring: {msg}", file=sys.stderr)
+        return 1
+
+    try:
+        anchor = anchor_receipt_to_rekor(
+            receipt_dict,
+            rekor_url=args.rekor_url or DEFAULT_REKOR_URL,
+            signing_key_path=Path(args.anchor_key) if args.anchor_key else None,
+        )
+    except Exception as exc:
+        print(f"FAIL: Rekor anchoring failed: {exc}", file=sys.stderr)
+        return 1
+
+    rek_ok, rek_msg = verify_rekor_anchor(receipt_dict, anchor)
+    if not rek_ok:
+        print(f"FAIL: offline Rekor verification failed: {rek_msg}", file=sys.stderr)
+        return 1
+
+    receipt_dict["rekor_anchor"] = anchor
+    out_path = Path(args.output) if args.output else receipt_path
+    save_receipt(VPPReceipt.from_dict(receipt_dict), out_path)
+    print(f"OK: anchored to Rekor ({rek_msg}) -> {out_path}")
+    return 0
 
 
 def cmd_demo_fraud(_args: argparse.Namespace) -> int:
@@ -312,6 +380,12 @@ def main(argv: list[str] | None = None) -> int:
     p_sc.add_argument("--leaves", required=True, help="Path to nll_leaves.bin.zst (or .gz)")
     p_sc.add_argument("--round", type=int, default=None, help="drand round number")
     p_sc.add_argument("--fetch", action="store_true", help="Pick a future drand round and poll")
+    p_sc.add_argument(
+        "--chain",
+        choices=("quicknet", "mainnet"),
+        default="quicknet",
+        help="drand chain (default: quicknet with offline BLS12-381 verification)",
+    )
     p_sc.add_argument("--lead-rounds", type=int, default=2)
     p_sc.add_argument("--max-wait", type=float, default=600.0)
     p_sc.add_argument("--num-challenges", type=int, default=DEFAULT_NUM_CHALLENGES)
@@ -322,6 +396,27 @@ def main(argv: list[str] | None = None) -> int:
     p_sc.add_argument("--chain-head", default=str(VPP_ROOT / "artifacts" / "challenges" / "chain_head.txt"))
     p_sc.add_argument("--output", default=None)
     p_sc.set_defaults(func=cmd_spot_check)
+
+    p_pq = sub.add_parser(
+        "pq-sign",
+        help="Co-sign a receipt with post-quantum ML-DSA-87 (FIPS 204) + SLH-DSA (FIPS 205)",
+    )
+    p_pq.add_argument("receipt", help="Path to receipt.json")
+    p_pq.add_argument("--mldsa-key", default=str(VPP_ROOT / "keys" / "vpp_dev_mldsa87.pem"))
+    p_pq.add_argument("--slh-dsa-key", default=str(VPP_ROOT / "keys" / "vpp_dev_slh_dsa.pem"))
+    p_pq.add_argument("--slh-dsa-alg", default="SLH-DSA-SHA2-128s")
+    p_pq.add_argument("--output", default=None, help="Output path (default: overwrite receipt)")
+    p_pq.set_defaults(func=cmd_pq_sign)
+
+    p_anc = sub.add_parser(
+        "anchor",
+        help="Anchor a signed receipt to Sigstore Rekor and verify RFC-6962 inclusion proof offline",
+    )
+    p_anc.add_argument("receipt", help="Path to receipt.json")
+    p_anc.add_argument("--rekor-url", default="https://rekor.sigstore.dev")
+    p_anc.add_argument("--anchor-key", default=str(VPP_ROOT / "keys" / "vpp_dev_rekor_p256.pem"))
+    p_anc.add_argument("--output", default=None, help="Output path (default: overwrite receipt)")
+    p_anc.set_defaults(func=cmd_anchor)
 
     p_fd = sub.add_parser(
         "demo-fraud",
