@@ -190,7 +190,13 @@ def test_closed_spot_check_end_to_end_http_privacy_pq_and_bls(tmp_path: Path):
             num_challenges=24,
             top_k=10,
             key_lease_mode="zkapi-ephemeral",
-            tlsn_attestation={"protocol": "tlsnotary-0.1", "server": "127.0.0.1", "redacted": True},
+            tlsn_attestation={
+                "protocol": "vpp-redacted-transcript-commitment",
+                "mode": "redacted-digest-commitment",
+                "server_name": "127.0.0.1",
+                "transcript_merkle_digest": "ab" * 32,
+                "redacted": True,
+            },
             mldsa_keypair=MLDSA87Keypair.generate(),
             slh_dsa_keypair=SLHDSAKeypair.generate(),
         )
@@ -275,18 +281,142 @@ def test_zkapi_lease_provider_and_tlsn_attestor_and_live_receipt() -> None:
         assert "rekor_anchor" in d
         assert "pq_signatures" in d
 
-    def test_committed_live_openai_luna_receipt_verifies_offline(self) -> None:
-        p = Path("artifacts/challenges/openai__gpt-5.6-luna_closed_spotcheck_live.json")
-        if not p.exists():
-            return
-        d = json.loads(p.read_text(encoding="utf-8"))
-        ok, msg = verify_closed_spot_check_receipt(d)
-        assert ok, msg
-        assert d["model"] == "gpt-5.6-luna"
-        assert d["eprocess_transcript"]["verdict"] == "CONSISTENT"
-        assert d["exact_hits"] == 4
-        assert d["censored_lower_bound_hits"] == 16
-        assert "rekor_anchor" in d
-        assert "pq_signatures" in d
+
+def test_committed_live_openai_luna_receipt_verifies_offline() -> None:
+    p = (
+        Path(__file__).resolve().parent.parent
+        / "artifacts/challenges/openai__gpt-5.6-luna_closed_spotcheck_live.json"
+    )
+    if not p.exists():
+        return
+    d = json.loads(p.read_text(encoding="utf-8"))
+    ok, msg = verify_closed_spot_check_receipt(d)
+    assert ok, msg
+    assert d["target_model"] == "gpt-5.6-luna"
+    assert d["eprocess_transcript"]["verdict"] == "CONSISTENT"
+    assert d["exact_hits"] == 4
+    assert d["censored_lower_bound_hits"] == 16
+    assert "rekor_anchor" in d
+    assert "pq_signatures" in d
+
+
+def test_tlsn_mpc_tls_prover_verifier_adapter_end_to_end(tmp_path: Path) -> None:
+    """Exercise TLSNotaryProverClient + verify_tlsn_attestation end-to-end with
+    executable prover/verifier CLIs, env-based secret passing, and tamper rejection.
+    """
+    import stat
+    import sys
+
+    from vpp.tlsn import TLSNotaryProverClient, verify_tlsn_attestation
+
+    prover_script = tmp_path / "mock-tlsn-prover"
+    verifier_script = tmp_path / "mock-tlsn-verifier"
+
+    prover_script.write_text(
+        f"""#!{sys.executable}
+import argparse, hashlib, json, os, sys
+p = argparse.ArgumentParser()
+p.add_argument("--url", required=True)
+p.add_argument("--server-name", required=True)
+p.add_argument("--notary-url", required=True)
+p.add_argument("--redact-header", action="append", default=[])
+p.add_argument("--redact-json-key", action="append", default=[])
+p.add_argument("--request-file", required=True)
+p.add_argument("--output-presentation", required=True)
+p.add_argument("--output-response", required=True)
+args = p.parse_args()
+# Secret must arrive via env var, never CLI argv
+assert "sk-ephemeral-secret" not in " ".join(sys.argv)
+assert os.environ.get("VPP_TLSN_API_KEY") == "sk-ephemeral-secret"
+assert "Authorization" in args.redact_header
+assert "prompt" in args.redact_json_key
+resp = {{
+    "choices": [{{
+        "logprobs": {{
+            "top_logprobs": [{{" world": -0.2, " there": -1.8}}]
+        }}
+    }}]
+}}
+raw_resp = json.dumps(resp).encode("utf-8")
+open(args.output_response, "wb").write(raw_resp)
+pres = {{
+    "server_name": args.server_name,
+    "notary_url": args.notary_url,
+    "resp_sha256": hashlib.sha256(raw_resp).hexdigest(),
+    "redacted": args.redact_header + args.redact_json_key,
+}}
+open(args.output_presentation, "w", encoding="utf-8").write(json.dumps(pres))
+""",
+        encoding="utf-8",
+    )
+    verifier_script.write_text(
+        f"""#!{sys.executable}
+import argparse, json, sys
+p = argparse.ArgumentParser()
+p.add_argument("--presentation", required=True)
+p.add_argument("--expected-server", required=True)
+p.add_argument("--notary-pubkey", required=True)
+args = p.parse_args()
+data = json.load(open(args.presentation, encoding="utf-8"))
+if data.get("server_name") != args.expected_server:
+    sys.exit(2)
+if args.notary_pubkey != "ab" * 32:
+    sys.exit(3)
+sys.exit(0)
+""",
+        encoding="utf-8",
+    )
+    prover_script.chmod(prover_script.stat().st_mode | stat.S_IEXEC)
+    verifier_script.chmod(verifier_script.stat().st_mode | stat.S_IEXEC)
+
+    pres_dir = tmp_path / "presentations"
+    client = TLSNotaryProverClient(
+        server_name="api.openai.com",
+        notary_url="https://notary.pse.dev",
+        notary_pubkey_hex="ab" * 32,
+        prover_bin=str(prover_script),
+        verifier_bin=str(verifier_script),
+        presentations_dir=pres_dir,
+    )
+    backend = OpenAICompatibleCausalBackend(
+        base_url="https://api.openai.com/v1",
+        model="gpt-5.6-luna",
+        api_key="sk-ephemeral-secret",
+        use_completions_endpoint=True,
+        tlsn_prover=client,
+    )
+    top_map, meta = backend.query_next_token_top_logprobs("hello", top_k=2)
+    assert top_map[" world"] == -0.2
+    assert meta["tlsn_transcript_sha256"] == client.presentations[0].presentation_sha256
+
+    att = client.build_attestation()
+    assert att["mode"] == "mpc-tls-verified"
+    assert att["probe_count"] == 1
+
+    ok, msg = verify_tlsn_attestation(
+        att,
+        verifier_bin=str(verifier_script),
+        expected_notary_pubkey_hex="ab" * 32,
+    )
+    assert ok, msg
+
+    # Wrong notary pubkey must fail
+    ok_bad_pk, _ = verify_tlsn_attestation(
+        att,
+        verifier_bin=str(verifier_script),
+        expected_notary_pubkey_hex="cd" * 32,
+    )
+    assert not ok_bad_pk
+
+    # Tampered presentation file on disk must fail SHA-256 binding
+    pres_file = Path(att["presentations"][0]["presentation_path"])
+    pres_file.write_text('{"server_name": "evil.example"}', encoding="utf-8")
+    ok_tampered, msg_tampered = verify_tlsn_attestation(
+        att,
+        verifier_bin=str(verifier_script),
+    )
+    assert not ok_tampered
+    assert "sha256 mismatch" in msg_tampered
+
 
 

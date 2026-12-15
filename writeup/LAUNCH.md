@@ -90,19 +90,31 @@ Before opening VPP to wide public scrutiny, we audited the v0.1 T1 prototype aga
 
 ---
 
-## Roadmap and Invitation
+## What's New in VPP v0.3 & v0.4 (PQ Hardening + VPP-Closed T1.5)
 
-Our immediate sequence is:
+Beyond v0.2's Merkle Sum Tree and open-weight $O(k)$ spot-checks, **VPP v0.3 and v0.4** close the two remaining real-world trust gaps — long-horizon external anchoring and **closed-weight API evaluation without TEEs**:
 
-1. ~~Freeze `ScoringSpec` v0.1 and the first post-cutoff corpus manifest~~ (**done** — `CC-MAIN-2025-26` snapshot committed).
-2. ~~Publish the T1 open-weight leaderboard~~ (**done** — 7 models, 4 families, live receipts).
-3. ~~Harden T1 to VPP v0.2~~ (**done** — Merkle Sum Tree, sublinear $O(k)$ spot-check re-execution, unbounded anytime-valid e-processes, pinned dtype + exact corpus byte accounting, synthetic canaries, 5-attack fraud demo, and WebCrypto browser verifier).
-4. **Build the T2 TDX / Confidential-GPU evaluation harness** for closed-weight pilots, add post-quantum `ML-DSA-87` signatures, offline drand quicknet BLS12-381 verification, transparency-log/on-chain anchoring, and T3 Circle-STARK spot-check proofs.
+- **Triple-Hybrid Post-Quantum Signatures (`Ed25519 + ML-DSA-87 + SLH-DSA-SHA2-128s`):** Every receipt is co-signed with classical Ed25519, NIST FIPS 204 lattice (`ML-DSA-87`), and NIST FIPS 205 stateless hash-based (`SLH-DSA-SHA2-128s`) signatures, so signatures remain unforgeable even if discrete-log or lattice assumptions fall.
+- **Offline `drand` Quicknet BLS12-381 & Sigstore Rekor Anchoring:** Verifiers check `drand` quicknet BLS12-381 beacon signatures and RFC-6962 Sigstore Rekor inclusion proofs completely offline — eliminating trust in HTTPS relays or self-reported timestamps.
+- **VPP-Closed (T1.5 — Causal Prefix-Only + Censored Top-$K$ Tail Lower-Bound Supermartingale):** Closed-weight APIs do not expose TEEs or model weights, and naive `echo=true` scoring lets an API peek ahead at $x_t$. VPP-Closed sends **only the strict causal prefix $x_{1..t-1}$** (never $x_t$) for `drand`-challenged positions, and handles real-world `top_logprobs=K` API censoring via the exact lower bound:
+  $$\text{NLL}_{\text{true}}(x_t) \ge -\ln\left(\min\left(q_{(K)},\; 1 - \sum_{j=1}^K q_{(j)}\right)\right)$$
+  Clamping uninformative right-censored tails preserves exact supermartingale validity under Ville's inequality while catching peeking and tail-capping in $O(k)$ queries.
+- **3-Layer Privacy & Anti-Fingerprinting Stack:** Receipts commit only `BLAKE3(prefix)` and `BLAKE3(target)` (**zero raw private user corpus text**), support rotating unlinkable **`zkAPI`** ephemeral key leases per probe, and attach **`TLSNotary` (MPC-TLS)** transcript attestations.
+- **First Live Third-Party Closed-Weight Audit (`gpt-5.6-luna` on `api.openai.com`):** On `https://api.openai.com/v1/chat/completions`, `gpt-5.6-luna` caps `top_logprobs <= 5`, censoring 80–87.5% of real post-cutoff FineWeb tokens. Our live Rekor-anchored T1.5 audit (`artifacts/challenges/openai__gpt-5.6-luna_closed_spotcheck_live.json`, `drand` quicknet round `34857705`, 20 probes: 4 exact + 16 censored tail lower bounds, verdict `CONSISTENT`, Rekor `logIndex=4426898731`) verifies completely offline via `python -m vpp verify-closed` and in-browser at `https://epistetechnician.github.io/verifiable-perplexity-protocol/`.
+
+---
+
+## Roadmap and Public Red-Team Invitation
+
+1. ~~Freeze `ScoringSpec` v0.2 and post-cutoff FineWeb corpus with planted canaries~~ (**done** — `63edfd345441a11b`).
+2. ~~Publish T1 open-weight leaderboard with MST, triple-hybrid PQ, and Rekor anchoring~~ (**done**).
+3. ~~Ship VPP-Closed (T1.5) with live third-party `gpt-5.6-luna` Rekor-anchored audit & live WebCrypto verifier~~ (**done**).
+4. **Public red-teaming & production MPC-TLS (`tlsn-prover`) + T2/T3 pilots:** Try to forge a receipt, break the censored-tail e-process, or reproduce our numbers on your own hardware.
 
 We are looking for three kinds of engagement:
 
-- **Spec critique:** Tear apart RFC-008—especially the BPB scoring convention, corpus-freeze procedure, and e-process parameterization.
-- **Independent replication:** Once T1 receipts land, run the replication harness on your own hardware and verify receipt digests independently.
-- **T2 pilot partners:** If you are at a frontier lab or evaluation organization interested in testing a TEE-attested, mutually verifiable loss evaluation on a shared corpus, we want to build the T2 harness against real operational constraints.
+- **Adversarial red-teaming:** Try to cheat `python -m vpp verify` or `python -m vpp verify-closed` without detection, or poke holes in the Censored Top-$K$ Tail Lower-Bound Supermartingale in `SPEC.md` §9.
+- **Independent replication:** Run `python -m vpp spot-check` or `python -m vpp closed-spot-check` against our HuggingFace artifact mirror (`Episte/vpp-t1-artifacts`) or verify receipts directly in your browser at `https://epistetechnician.github.io/verifiable-perplexity-protocol/`.
+- **Lab & eval-org pilots:** If you operate a closed-weight frontier API or run independent model evals, we want to stress-test VPP-Closed (`zkAPI` + `TLSNotary` + causal prefix-only spot-checks) on real workloads.
 
 If perplexity is going to carry weight in how the field paces AI development, the ruler itself should belong to no one.

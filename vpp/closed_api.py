@@ -57,6 +57,7 @@ from .merkle import MerkleSumTree, MerkleTree, encode_u64_le
 from .pq import MLDSA87Keypair, SLHDSAKeypair, sign_pq_bundle, verify_pq_bundle
 from .receipts import load_or_create_keypair, verify_receipt
 from .rekor import verify_rekor_anchor
+from .tlsn import TLSNotaryProverClient, verify_tlsn_attestation
 
 CLOSED_SPOTCHECK_FORMAT = "vpp-closed-spotcheck-0.4"
 CLAIM_CEILING_CLOSED = "APIAttested-T1.5-ClosedWeight"
@@ -151,6 +152,7 @@ class OpenAICompatibleCausalBackend:
         reasoning_effort: str | None = None,
         system_prompt: str | None = None,
         max_completion_tokens: int = 16,
+        tlsn_prover: TLSNotaryProverClient | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -167,6 +169,8 @@ class OpenAICompatibleCausalBackend:
         self.reasoning_effort = reasoning_effort
         self.system_prompt = system_prompt
         self.max_completion_tokens = int(max_completion_tokens)
+        self.tlsn_prover = tlsn_prover
+        self._probe_count = 0
 
     def _get_key(self) -> tuple[str, str | None]:
         if self._key_provider is not None:
@@ -206,15 +210,29 @@ class OpenAICompatibleCausalBackend:
             if self.reasoning_effort:
                 body["reasoning_effort"] = self.reasoning_effort
 
-        raw_req = json.dumps(body).encode("utf-8")
-        headers = {"Content-Type": "application/json", "User-Agent": "vpp-closed/0.4"}
-        if key:
-            headers["Authorization"] = f"Bearer {key}"
+        if self.tlsn_prover is not None:
+            data, pres = self.tlsn_prover.prove_request(
+                url=url,
+                request_body=body,
+                api_key=key or None,
+                probe_index=self._probe_count,
+            )
+            self._probe_count += 1
+            resp_digest = pres.response_blake3
+            transcript_sha256 = pres.presentation_sha256
+        else:
+            raw_req = json.dumps(body).encode("utf-8")
+            headers = {"Content-Type": "application/json", "User-Agent": "vpp-closed/0.4"}
+            if key:
+                headers["Authorization"] = f"Bearer {key}"
 
-        req = urllib.request.Request(url, data=raw_req, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            raw_resp = resp.read()
-        data = json.loads(raw_resp.decode("utf-8"))
+            req = urllib.request.Request(url, data=raw_req, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                raw_resp = resp.read()
+            data = json.loads(raw_resp.decode("utf-8"))
+            self._probe_count += 1
+            resp_digest = blake3_hex(raw_resp)
+            transcript_sha256 = resp_digest
 
         choice = data["choices"][0]
         top_map: dict[str, float] = {}
@@ -233,12 +251,11 @@ class OpenAICompatibleCausalBackend:
         if not top_map:
             raise ValueError(f"API response from {url} did not contain top_logprobs")
 
-        resp_digest = blake3_hex(raw_resp)
         meta: dict[str, Any] = {
             "endpoint": url,
             "key_lease_id": lease_id,
             "response_blake3": resp_digest,
-            "tlsn_transcript_sha256": resp_digest,
+            "tlsn_transcript_sha256": transcript_sha256,
         }
         return top_map, meta
 
@@ -592,6 +609,8 @@ def verify_closed_spot_check_receipt(
     *,
     require_pass: bool = False,
     require_bls: bool = True,
+    tlsn_verifier_bin: str | None = None,
+    expected_notary_pubkey_hex: str | None = None,
 ) -> tuple[bool, str]:
     """Verify a ClosedSpotCheckReceipt offline (signature, PQ bundle, ordering, BLS, positions)."""
     d = receipt.to_dict() if isinstance(receipt, ClosedSpotCheckReceipt) else dict(receipt)
@@ -659,6 +678,16 @@ def verify_closed_spot_check_receipt(
         rek_ok, rek_msg = verify_rekor_anchor(d, rekor_anchor)
         if not rek_ok:
             return False, f"Rekor anchor verification failed: {rek_msg}"
+
+    tlsn_att = d.get("tlsn_attestation")
+    if tlsn_att is not None:
+        tlsn_ok, tlsn_msg = verify_tlsn_attestation(
+            tlsn_att,
+            verifier_bin=tlsn_verifier_bin,
+            expected_notary_pubkey_hex=expected_notary_pubkey_hex,
+        )
+        if not tlsn_ok:
+            return False, f"TLSNotary attestation verification failed: {tlsn_msg}"
 
     return True, canonical_digest(d)
 

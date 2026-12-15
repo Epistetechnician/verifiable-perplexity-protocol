@@ -18,7 +18,7 @@ Every receipt carries its ceiling in machine-readable form.
 3. **3-Layer Privacy & Anti-Fingerprinting Stack:**
    - **Zero corpus leakage:** `ClosedSpotCheckReceipt` commits only `BLAKE3(prefix)` and `BLAKE3(target)` — never raw private user text.
    - **`zkAPI` ephemeral key rotation:** `OpenAICompatibleCausalBackend` accepts a pluggable `key_provider` to rotate unlinkable ZK-leased keys per query.
-   - **`TLSNotary` (zkTLS) hook:** Optional `tlsn_attestation` binds server-returned logprobs while redacting API keys and prompt bytes.
+   - **`TLSNotary` (zkTLS) MPC-TLS adapter (`vpp/tlsn.py`):** Supports real `tlsn-prover` / `tlsn-verifier` subprocess MPC-TLS proving (`--tlsn-notary-url`, `--tlsn-notary-pubkey`, `--tlsn-prover-bin`, `--tlsn-verifier-bin`) with `VPP_TLSN_API_KEY` env secret passing and `Authorization`/`prompt`/`messages` redaction (`mode="mpc-tls-verified"`), plus explicit `redacted-digest-commitment` fallback when no notary binary is configured.
    - Signed with **triple-hybrid Ed25519 + ML-DSA-87 + SLH-DSA**, offline-verified `drand` quicknet **BLS12-381**, and **Sigstore Rekor** anchoring.
    - **Live CLI & Reference Receipt:**
      ```bash
@@ -84,19 +84,22 @@ All v0.1 receipts (`vpp-receipt-0.1`) remain 100% backward-compatible and verifi
   root, with inclusion proofs for challenged positions.
 - A verification procedure that is a single command, not a trust relationship.
 
-## VPP v0.2 Leaderboard (Modal L40S, pinned `bfloat16`, 16 planted canaries, ~$0.33 total)
+## VPP v0.3 Frontier Open-Weight Leaderboard (Modal L40S, pinned `bfloat16`, 16 planted canaries, Triple-Hybrid PQ + Rekor)
 
-Corpus: `artifacts/corpus/63edfd345441a11b` (`HuggingFaceFW/fineweb` `CC-MAIN-2025-26`, 1,397 web docs + 16 deterministic high-entropy canaries, `4,809,616` UTF-8 bytes). Every receipt commits both `nll_merkle_root` and `nll_sum_merkle_root` (Merkle Sum Tree), `env_versions`, `domain_metrics`, and `canary_audit`.
+Corpus: `artifacts/corpus/63edfd345441a11b` (`HuggingFaceFW/fineweb` `CC-MAIN-2025-26`, 1,397 web docs + 16 deterministic high-entropy canaries, `4,809,616` UTF-8 bytes). Every receipt commits `nll_merkle_root`, `nll_sum_merkle_root` (Merkle Sum Tree), `env_versions`, `domain_metrics`, `canary_audit`, triple-hybrid `Ed25519 + ML-DSA-87 + SLH-DSA-SHA2-128s` signatures, and a live Sigstore Rekor RFC-6962 inclusion proof.
 
-| Model | Overall BPB | Web BPB | Canary Audit (floor 2.50) | Mean NLL (nats/tok) | Receipt |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| `Qwen/Qwen2.5-7B` | **0.6646** | 0.6600 | 3.626 (`CLEAN`) | 2.2309 | `artifacts/runs/Qwen__Qwen2.5-7B/receipt.json` |
-| `Qwen/Qwen2.5-3B` | **0.6966** | 0.6921 | 3.648 (`CLEAN`) | 2.3385 | `artifacts/runs/Qwen__Qwen2.5-3B/receipt.json` |
-| `Qwen/Qwen3-1.7B-Base` | **0.7271** | 0.7226 | 3.648 (`CLEAN`) | 2.4408 | `artifacts/runs/Qwen__Qwen3-1.7B-Base/receipt.json` |
-| `Qwen/Qwen2.5-1.5B` | **0.7312** | 0.7267 | 3.638 (`CLEAN`) | 2.4545 | `artifacts/runs/Qwen__Qwen2.5-1.5B/receipt.json` |
-| `Qwen/Qwen2.5-0.5B` | **0.8192** | 0.8147 | 3.683 (`CLEAN`) | 2.7498 | `artifacts/runs/Qwen__Qwen2.5-0.5B/receipt.json` |
-| `EleutherAI/pythia-410m` | **0.8825** | 0.8782 | 3.716 (`CLEAN`) | 2.8706 | `artifacts/runs/EleutherAI__pythia-410m/receipt.json` |
-| `HuggingFaceTB/SmolLM2-135M` | **0.8885** | 0.8842 | 3.677 (`CLEAN`) | 2.8583 | `artifacts/runs/HuggingFaceTB__SmolLM2-135M/receipt.json` |
+| Model | Overall BPB | Web BPB | Canary Audit (floor 2.50) | Mean NLL (nats/tok) | Rekor Log Index | Receipt |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| `Qwen/Qwen3-8B-Base` | **0.6543** | 0.6497 | 3.644 (`CLEAN`) | 2.1964 | `4427251326` | `artifacts/runs/Qwen__Qwen3-8B-Base/receipt.json` |
+| `Qwen/Qwen2.5-7B` | **0.6646** | 0.6600 | 3.626 (`CLEAN`) | 2.2309 | `4426254444` | `artifacts/runs/Qwen__Qwen2.5-7B/receipt.json` |
+| `allenai/OLMo-2-1124-7B` | **0.6736** | 0.6689 | 3.682 (`CLEAN`) | 2.2929 | `4427252004` | `artifacts/runs/allenai__OLMo-2-1124-7B/receipt.json` |
+| `Qwen/Qwen3-4B-Base` | **0.6844** | 0.6798 | 3.644 (`CLEAN`) | 2.2975 | `4427250281` | `artifacts/runs/Qwen__Qwen3-4B-Base/receipt.json` |
+| `Qwen/Qwen2.5-3B` | **0.6966** | 0.6921 | 3.648 (`CLEAN`) | 2.3385 | `4426251652` | `artifacts/runs/Qwen__Qwen2.5-3B/receipt.json` |
+| `Qwen/Qwen3-1.7B-Base` | **0.7271** | 0.7226 | 3.648 (`CLEAN`) | 2.4408 | `4426257052` | `artifacts/runs/Qwen__Qwen3-1.7B-Base/receipt.json` |
+| `Qwen/Qwen2.5-1.5B` | **0.7312** | 0.7267 | 3.638 (`CLEAN`) | 2.4545 | `4426249866` | `artifacts/runs/Qwen__Qwen2.5-1.5B/receipt.json` |
+| `Qwen/Qwen2.5-0.5B` | **0.8192** | 0.8147 | 3.683 (`CLEAN`) | 2.7498 | `4426247813` | `artifacts/runs/Qwen__Qwen2.5-0.5B/receipt.json` |
+| `EleutherAI/pythia-410m` | **0.8825** | 0.8782 | 3.716 (`CLEAN`) | 2.8706 | `4426243508` | `artifacts/runs/EleutherAI__pythia-410m/receipt.json` |
+| `HuggingFaceTB/SmolLM2-135M` | **0.8885** | 0.8842 | 3.677 (`CLEAN`) | 2.8583 | `4426245421` | `artifacts/runs/HuggingFaceTB__SmolLM2-135M/receipt.json` |
 
 Live cross-hardware $O(k)$ spot-check (`drand` round `6731253`, Modal L40S CUDA `bfloat16` receipt verified on Apple Silicon MPS `bfloat16`): **31 / 1,521 windows re-executed (49.06× sublinear speedup)**, e-process verdict **`CONSISTENT`** (`max_ln(E) = 0.000`, `mean_diff = -0.005421 nats`), signed receipt at `artifacts/challenges/HuggingFaceTB__SmolLM2-135M_spotcheck_round_6731253.json`.
 

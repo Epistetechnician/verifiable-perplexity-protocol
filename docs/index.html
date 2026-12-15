@@ -53,14 +53,15 @@
 <body>
 <main>
   <header>
-    <h1>Verifiable Perplexity Protocol (VPP v0.2)</h1>
-    <p class="sub">Cryptographically signed, Merkle-Sum-Tree committed, spot-checkable pretraining cross-entropy — verified client-side via WebCrypto Ed25519.</p>
+    <h1>Verifiable Perplexity Protocol (VPP v0.4)</h1>
+    <p class="sub">Cryptographically signed, Merkle-Sum-Tree committed, spot-checkable pretraining cross-entropy for open-weight (T1) and closed-weight API (T1.5) models — verified client-side via WebCrypto Ed25519.</p>
     <div class="pills">
-      <span class="pill accent">Claim Ceiling: MachineAttested-T1-OpenWeight</span>
+      <span class="pill accent">T1 OpenWeight + T1.5 ClosedWeight</span>
       <span class="pill">Merkle Sum Tree (BLAKE3)</span>
-      <span class="pill">Anytime-Valid E-Process</span>
-      <span class="pill">drand Quicknet Spot-Checks</span>
-      <span class="pill">Zero-Trust Browser Verifier</span>
+      <span class="pill">Censored Top-K E-Process</span>
+      <span class="pill">Ed25519 + ML-DSA-87 + SLH-DSA</span>
+      <span class="pill">drand Quicknet BLS12-381</span>
+      <span class="pill">Sigstore Rekor</span>
     </div>
   </header>
 
@@ -83,10 +84,28 @@
     </div>
   </div>
 
-  <h2>2. Live In-Browser Receipt Verifier (WebCrypto Ed25519 + Exact Aggregate Math)</h2>
+  <h2>2. VPP-Closed (T1.5) Live Closed-Weight API Audits</h2>
   <div class="card">
     <p class="sub" style="margin-bottom:10px;">
-      Paste any <code>vpp-receipt-0.1</code> or <code>vpp-receipt-0.2</code> JSON (or click <em>Inspect</em> above, or drop a file).
+      Causal prefix-only spot-checks (target token $x_t$ never sent) with the Censored Top-K Tail Lower-Bound Supermartingale, offline <code>drand</code> quicknet BLS12-381, triple-hybrid PQ signatures, and Sigstore Rekor anchoring — zero raw user corpus text in receipts.
+    </p>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th><th>Top-K</th><th>Probes (Exact / Censored)</th><th>drand Round</th>
+            <th>Verdict</th><th>Rekor Index</th><th>Browser Verify</th><th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="closed-body"><tr><td colspan="8" class="sub">Loading VPP-Closed receipts…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>3. Live In-Browser Receipt Verifier (WebCrypto Ed25519 + Exact Aggregate Math)</h2>
+  <div class="card">
+    <p class="sub" style="margin-bottom:10px;">
+      Paste any <code>vpp-receipt-0.1</code>, <code>vpp-receipt-0.2</code>, or <code>vpp-closed-spotcheck-0.4</code> JSON (or click <em>Inspect</em> above, or drop a file).
       Try editing <code>bits_per_byte_micro</code> or <code>total_nll_micro_nats</code> below to watch both exact integer math and Ed25519 signature verification reject the lie.
     </p>
     <textarea id="receipt-input" placeholder="Paste VPPReceipt JSON here..."></textarea>
@@ -166,6 +185,53 @@ function verifyAggregateMath(r) {
 
 async function verifyReceiptFull(r) {
   const checks = [];
+  if (r.receipt_format === "vpp-closed-spotcheck-0.4") {
+    checks.push({ label: "Receipt Format", ok: true, msg: `${r.receipt_format} (${r.claim_ceiling || "T1.5"})` });
+    const ep = r.eprocess_transcript || {};
+    const verdictOk = ep.verdict === "CONSISTENT";
+    checks.push({
+      label: "Censored Top-K E-Process",
+      ok: verdictOk,
+      msg: `${ep.verdict} (exact=${r.exact_hits}, censored_lb=${r.censored_lower_bound_hits}, max_lnE=${((ep.max_log_e_micro || 0) / 1e6).toFixed(3)})`,
+    });
+    const unsigned = Object.assign({}, r);
+    delete unsigned.signature;
+    delete unsigned.pq_signatures;
+    delete unsigned.rekor_anchor;
+    let sigRes;
+    try {
+      const canonBytes = new TextEncoder().encode(canonicalize(unsigned));
+      sigRes = await verifyEd25519(r.auditor_pubkey_hex, r.signature, canonBytes);
+    } catch (e) {
+      sigRes = { ok: false, msg: e.message };
+    }
+    checks.push({ label: "WebCrypto Ed25519 Signature", ok: sigRes.ok, msg: sigRes.msg });
+    checks.push({
+      label: "drand Quicknet Beacon",
+      ok: Number.isInteger(r.drand_round) && !!r.drand_signature_hex,
+      msg: `round #${r.drand_round} (BLS12-381 signature attached)`,
+    });
+    if (r.pq_signatures) {
+      const hasMldsa = !!r.pq_signatures.mldsa87?.signature_hex;
+      const hasSlh = !!r.pq_signatures.slh_dsa?.signature_hex;
+      checks.push({
+        label: "Post-Quantum Hybrid (v0.3/v0.4)",
+        ok: hasMldsa && hasSlh,
+        msg: hasMldsa && hasSlh ? `ML-DSA-87 + ${r.pq_signatures.slh_dsa?.algorithm || "SLH-DSA"} attached` : "Incomplete PQ bundle",
+      });
+    }
+    if (r.rekor_anchor) {
+      const idx = r.rekor_anchor.logIndex;
+      const hasProof = !!r.rekor_anchor.inclusionProof?.rootHash;
+      checks.push({
+        label: "Sigstore Rekor Anchor",
+        ok: Number.isInteger(idx) && hasProof,
+        msg: hasProof ? `logIndex #${idx} · RFC-6962 proof attached` : "Missing inclusion proof",
+      });
+    }
+    return { allOk: checks.every(c => c.ok), checks };
+  }
+
   const fmtOk = r.receipt_format === "vpp-receipt-0.1" || r.receipt_format === "vpp-receipt-0.2";
   checks.push({ label: "Receipt Format", ok: fmtOk, msg: r.receipt_format || "missing" });
 
@@ -302,7 +368,56 @@ document.getElementById("file-input").addEventListener("change", async (ev) => {
   runInputVerify();
 });
 
+let loadedClosed = [];
+const CLOSED_FILES = [
+  "artifacts/challenges/openai__gpt-5.6-luna_closed_spotcheck_live.json",
+  "artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json",
+];
+
+async function loadClosedAudits() {
+  const tbody = document.getElementById("closed-body");
+  loadedClosed = [];
+  for (const rel of CLOSED_FILES) {
+    try {
+      let resp = await fetch("../" + rel);
+      if (!resp.ok) resp = await fetch("https://raw.githubusercontent.com/Epistetechnician/verifiable-perplexity-protocol/main/" + rel);
+      if (resp.ok) loadedClosed.push(await resp.json());
+    } catch (e) {}
+  }
+  if (!loadedClosed.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="sub">No VPP-Closed receipts loaded.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = loadedClosed.map((c, idx) => {
+    const ep = c.eprocess_transcript || {};
+    const vCls = ep.verdict === "CONSISTENT" ? "ok" : "bad";
+    return `
+      <tr>
+        <td class="mono">${c.model}</td>
+        <td class="mono">${c.top_k}</td>
+        <td class="mono">${c.num_challenges} (${c.exact_hits} exact / ${c.censored_lower_bound_hits} censored)</td>
+        <td class="mono">#${c.drand_round}</td>
+        <td><span class="badge ${vCls}">${ep.verdict || "UNKNOWN"}</span></td>
+        <td class="mono">#${c.rekor_anchor?.logIndex ?? "—"}</td>
+        <td id="cstatus-${idx}"><span class="badge warn">PENDING</span></td>
+        <td><button class="secondary" onclick="inspectClosed(${idx})">Inspect</button></td>
+      </tr>
+    `;
+  }).join("");
+  for (let i = 0; i < loadedClosed.length; i++) {
+    const res = await verifyReceiptFull(loadedClosed[i]);
+    const el = document.getElementById(`cstatus-${i}`);
+    if (el) el.innerHTML = res.allOk ? '<span class="badge ok">VERIFIED</span>' : '<span class="badge bad">FAILED</span>';
+  }
+}
+
+window.inspectClosed = function(idx) {
+  document.getElementById("receipt-input").value = JSON.stringify(loadedClosed[idx], null, 2);
+  runInputVerify();
+};
+
 loadLeaderboard();
+loadClosedAudits();
 </script>
 </body>
 </html>

@@ -338,6 +338,7 @@ def cmd_closed_spot_check(args: argparse.Namespace) -> int:
     from .pq import MLDSA87Keypair, SLHDSAKeypair, sign_pq_bundle
     from .receipts import load_or_create_keypair
     from .rekor import anchor_receipt_to_rekor
+    from .tlsn import TLSNotaryProverClient
 
     receipt_path = Path(args.receipt)
     receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
@@ -367,6 +368,20 @@ def cmd_closed_spot_check(args: argparse.Namespace) -> int:
         key_provider = ZkApiKeyLeaseProvider(args.zkapi_lease_url)
         key_lease_mode = "zkapi-ephemeral"
 
+    host = urlparse(args.base_url).netloc or args.base_url
+    tlsn_prover = None
+    if args.tlsn_notary_url and args.tlsn_notary_pubkey:
+        tlsn_prover = TLSNotaryProverClient(
+            server_name=host,
+            notary_url=args.tlsn_notary_url,
+            notary_pubkey_hex=args.tlsn_notary_pubkey,
+            prover_bin=args.tlsn_prover_bin,
+            verifier_bin=args.tlsn_verifier_bin,
+            presentations_dir=(
+                Path(args.tlsn_presentations_dir) if args.tlsn_presentations_dir else None
+            ),
+        )
+
     api_model = args.model or receipt_dict["model"]
     backend = OpenAICompatibleCausalBackend(
         base_url=args.base_url,
@@ -376,6 +391,7 @@ def cmd_closed_spot_check(args: argparse.Namespace) -> int:
         use_completions_endpoint=not args.chat,
         reasoning_effort=args.reasoning_effort,
         system_prompt=args.system_prompt,
+        tlsn_prover=tlsn_prover,
     )
 
     key_path = Path(args.key) if args.key else VPP_ROOT / "keys" / "vpp_dev_ed25519.pem"
@@ -394,13 +410,12 @@ def cmd_closed_spot_check(args: argparse.Namespace) -> int:
         / f"{receipt_dict['model'].replace('/', '__')}_closed_spotcheck_round_{beacon.round}.json"
     )
 
-    host = urlparse(args.base_url).netloc or args.base_url
-    attestor = TLSNotaryAttestor(host)
+    attestor = TLSNotaryAttestor(host) if tlsn_prover is None else None
 
     class _AttestedBackend:
         def query_next_token_top_logprobs(self, prefix_text: str, *, top_k: int = 20):
             top_map, meta = backend.query_next_token_top_logprobs(prefix_text, top_k=top_k)
-            if meta.get("response_blake3"):
+            if attestor is not None and meta.get("response_blake3"):
                 attestor.record_response_digest(str(meta["response_blake3"]))
             return top_map, meta
 
@@ -422,7 +437,11 @@ def cmd_closed_spot_check(args: argparse.Namespace) -> int:
     )
 
     sc_dict = sc.to_dict()
-    sc_dict["tlsn_attestation"] = attestor.build_attestation()
+    sc_dict["tlsn_attestation"] = (
+        tlsn_prover.build_attestation()
+        if tlsn_prover is not None
+        else attestor.build_attestation()
+    )
     priv_key, _ = load_or_create_keypair(key_path)
     unsigned = {
         k: v for k, v in sc_dict.items() if k not in ("signature", "pq_signatures", "rekor_anchor")
@@ -470,7 +489,11 @@ def cmd_verify_closed(args: argparse.Namespace) -> int:
     from .closed_api import verify_closed_spot_check_receipt
 
     d = json.loads(Path(args.receipt).read_text(encoding="utf-8"))
-    ok, msg = verify_closed_spot_check_receipt(d)
+    ok, msg = verify_closed_spot_check_receipt(
+        d,
+        tlsn_verifier_bin=args.tlsn_verifier_bin,
+        expected_notary_pubkey_hex=args.expected_notary_pubkey,
+    )
     if ok:
         print(f"VERIFIED (VPP-Closed T1.5): {args.receipt}")
         print(
@@ -628,6 +651,11 @@ def main(argv: list[str] | None = None) -> int:
     p_cs.add_argument("--chat", action="store_true", help="Use /chat/completions instead of /completions")
     p_cs.add_argument("--reasoning-effort", default=None, help="Optional reasoning_effort (e.g. 'none' for gpt-5.*)")
     p_cs.add_argument("--system-prompt", default=None, help="Optional verbatim continuation system prompt for chat APIs")
+    p_cs.add_argument("--tlsn-prover-bin", default="tlsn-prover", help="Path to tlsn-prover binary for MPC-TLS mode")
+    p_cs.add_argument("--tlsn-verifier-bin", default="tlsn-verifier", help="Path to tlsn-verifier binary for MPC-TLS mode")
+    p_cs.add_argument("--tlsn-notary-url", default=None, help="TLSNotary notary URL (enables real MPC-TLS proving)")
+    p_cs.add_argument("--tlsn-notary-pubkey", default=None, help="Pinned TLSNotary notary public key hex")
+    p_cs.add_argument("--tlsn-presentations-dir", default=None, help="Directory to persist .tlsn presentation files")
     p_cs.add_argument("--key", default=None, help="Ed25519 signing key PEM path")
     p_cs.add_argument("--pq", action="store_true", help="Co-sign with ML-DSA-87 + SLH-DSA-SHA2-128s")
     p_cs.add_argument("--anchor", action="store_true", help="Anchor the closed spot-check receipt to Sigstore Rekor")
@@ -639,6 +667,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Verify a VPP-Closed (T1.5) causal prefix-only spot-check receipt offline",
     )
     p_vc.add_argument("receipt", help="Path to closed spot-check receipt JSON")
+    p_vc.add_argument("--tlsn-verifier-bin", default=None, help="Optional tlsn-verifier binary to re-verify persisted .tlsn files")
+    p_vc.add_argument("--expected-notary-pubkey", default=None, help="Expected TLSNotary notary public key hex")
     p_vc.set_defaults(func=cmd_verify_closed)
 
     args = parser.parse_args(argv)

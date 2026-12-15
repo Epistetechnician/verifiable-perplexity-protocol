@@ -14,3 +14,9 @@ artifacts/runs/Qwen__Qwen2.5-1.5B/receipt.json:generic-api-key:46
 artifacts/runs/Qwen__Qwen2.5-3B/receipt.json:generic-api-key:46
 artifacts/runs/Qwen__Qwen2.5-7B/receipt.json:generic-api-key:46
 artifacts/runs/Qwen__Qwen3-1.7B-Base/receipt.json:generic-api-key:46
+artifacts/runs/Qwen__Qwen3-4B-Base/receipt.json:generic-api-key:122
+artifacts/runs/Qwen__Qwen3-8B-Base/receipt.json:generic-api-key:123
+artifacts/runs/allenai__OLMo-2-1124-7B/receipt.json:generic-api-key:124
+artifacts/leaderboard.json:generic-api-key:125
+artifacts/leaderboard.json:generic-api-key:382
+artifacts/leaderboard.json:generic-api-key:509
