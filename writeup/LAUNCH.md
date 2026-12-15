@@ -20,7 +20,7 @@ We are releasing **RFC-008: The Verifiable Perplexity Protocol (VPP)**, an indep
 
 ## What VPP Is
 
-VPP is a commit–run–challenge–prove–adjudicate–anchor pipeline built around five primitives:
+VPP is a commit–run–challenge–verify–adjudicate–anchor pipeline built around five primitives:
 
 - **Post-cutoff corpus commitments:** Evaluation corpora are frozen from data created *after* a model's training cutoff, hash-committed (`BLAKE3-256` Merkle root over canonical document ordering), and versioned. Temporal separation provides contamination resistance by construction without requiring trust in a private data custodian. (For static longitudinal corpora, VPP specifies a separate quorum-custody tier.)
 - **A single hash-pinned `ScoringSpec`:** Every corpus version binds one canonical scoring specification—context length, stride, uniform position weighting, fixed-point integer micro-nat quantization (eliminating cross-platform IEEE-754 drift), and **bits-per-byte (BPB)** as the tokenizer-independent primary metric so models with different vocabularies remain comparable. No capping, clipping, or post-hoc exclusion of high-NLL positions is permitted.
@@ -78,14 +78,26 @@ VPP is an independent open-source project currently at demo scale, with no insti
 
 ---
 
+## What's New in VPP v0.2 (Hardened Reference Release)
+
+Before opening VPP to wide public scrutiny, we audited the v0.1 T1 prototype against adversarial provers and closed five structural holes:
+
+- **Merkle Sum Tree (MST) aggregate binding (`nll_sum_merkle_root`):** v0.1's plain Merkle tree bound individual leaves but not their global sum. In v0.2, every internal node commits `(left_hash || right_hash || u128_le(left_sum + right_sum) || u64_le(left_count + right_count))` with odd-node promotion, binding `total_nll_micro_nats` and `total_positions` in $O(1)$.
+- **Sublinear $O(k)$ spot-check re-execution (`python -m vpp spot-check`):** Instead of only checking Merkle inclusion against a retained leaf dump, verifiers now map $k$ drand-challenged positions to their $\le k$ source windows, re-run forward passes on *only those windows*, verify MST proofs, and adjudicate cross-hardware consistency using an **anytime-valid e-process** (`vpp/eprocess.py`) designed for unbounded NLLs via a symmetric dead-zone bounded betting martingale (Ville's inequality holds under optional stopping).
+- **Tokenizer-independent `ScoringSpec` v0.2:** Replaces `min_window_tokens` with `min_doc_bytes`, pins `dtype` (`bfloat16`/`float32`), records resolved `env_versions`, and uses exact canonical corpus UTF-8 byte accounting so every tokenizer shares the identical BPB denominator.
+- **Synthetic canary contamination audit + domain breakdown:** Deterministic high-entropy hex canaries are planted in the committed corpus and checked against an entropy floor (`canary_audit: CLEAN | CONTAMINATION_SUSPECTED`) alongside per-domain BPB metrics.
+- **Executable 5-attack fraud demo (`python -m vpp demo-fraud`) + in-browser WebCrypto verifier (`docs/index.html`):** Anyone can run all five adversarial attacks locally in <1 second or verify any signed receipt directly in their browser with WebCrypto Ed25519.
+
+---
+
 ## Roadmap and Invitation
 
 Our immediate sequence is:
 
 1. ~~Freeze `ScoringSpec` v0.1 and the first post-cutoff corpus manifest~~ (**done** — `CC-MAIN-2025-26` snapshot committed).
-2. ~~Publish the T1 open-weight leaderboard~~ (**done** — 7 models, 4 families, live receipts; seeking independent replication).
-3. **Add the contamination-audit layer**—synthetic canaries, membership-inference metrics, and dedup manifests (Phase 2); rotate in a fresher 2026 crawl snapshot.
-4. **Build the T2 TDX evaluation harness** for closed-weight pilots (Phase 3), add `ML-DSA` signatures and on-chain anchoring (v0.2).
+2. ~~Publish the T1 open-weight leaderboard~~ (**done** — 7 models, 4 families, live receipts).
+3. ~~Harden T1 to VPP v0.2~~ (**done** — Merkle Sum Tree, sublinear $O(k)$ spot-check re-execution, unbounded anytime-valid e-processes, pinned dtype + exact corpus byte accounting, synthetic canaries, 5-attack fraud demo, and WebCrypto browser verifier).
+4. **Build the T2 TDX / Confidential-GPU evaluation harness** for closed-weight pilots, add post-quantum `ML-DSA-87` signatures, offline drand quicknet BLS12-381 verification, transparency-log/on-chain anchoring, and T3 Circle-STARK spot-check proofs.
 
 We are looking for three kinds of engagement:
 

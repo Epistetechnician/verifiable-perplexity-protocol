@@ -13,11 +13,11 @@ import re
 import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable
 
 from .canon import blake3_bytes
 from .merkle import MerkleTree
-from .scoring import ScoringSpec
+from .scoring import AnyScoringSpec, ScoringSpec, ScoringSpecV02
 
 DEFAULT_DATASET = "HuggingFaceFW/fineweb"
 DEFAULT_CONFIG = "CC-MAIN-2025-26"
@@ -79,30 +79,38 @@ def _infer_crawl_date(config_name: str) -> str:
 
 
 def build_corpus_from_documents(
-    documents: Iterable[str],
+    documents: Iterable[str | tuple[str, str]],
     output_base_dir: Path,
     *,
     dataset: str,
     dataset_config: str,
     dataset_revision: str,
     snapshot_date: str,
-    scoring_spec: ScoringSpec | None = None,
+    scoring_spec: AnyScoringSpec | None = None,
     contamination_note: str = DEFAULT_CONTAMINATION_NOTE,
     target_non_ws_chars: int | None = None,
 ) -> tuple[CorpusCommitment, Path]:
-    """Canonicalize documents, build BLAKE3 Merkle commitment, and save offline snapshot."""
+    """Canonicalize documents, build BLAKE3 Merkle commitment, and save offline snapshot.
+
+    Each item in `documents` may be either a plain `str` (domain defaults to None,
+    v0.1 format) or a `(text, domain)` tuple (v0.2 multi-domain / canary support).
+    """
     spec = scoring_spec or ScoringSpec()
-    canonical_docs: list[str] = []
+    canonical_docs: list[tuple[str, str | None]] = []
     doc_digests: list[bytes] = []
     total_bytes = 0
     total_non_ws = 0
 
-    for raw in documents:
+    for item in documents:
+        if isinstance(item, tuple):
+            raw, domain = item
+        else:
+            raw, domain = item, None
         doc = canonicalize_document(raw)
         if not doc:
             continue
         doc_bytes = doc.encode("utf-8")
-        canonical_docs.append(doc)
+        canonical_docs.append((doc, domain))
         doc_digests.append(blake3_bytes(doc_bytes))
         total_bytes += len(doc_bytes)
         total_non_ws += count_non_whitespace_chars(doc)
@@ -130,8 +138,11 @@ def build_corpus_from_documents(
 
     docs_path = out_dir / "documents.jsonl"
     with docs_path.open("w", encoding="utf-8") as f:
-        for idx, doc in enumerate(canonical_docs):
-            f.write(json.dumps({"id": idx, "text": doc}, ensure_ascii=False) + "\n")
+        for idx, (doc, domain) in enumerate(canonical_docs):
+            row: dict[str, Any] = {"id": idx, "text": doc}
+            if domain is not None:
+                row["domain"] = domain
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     manifest_path = out_dir / "manifest.json"
     manifest_path.write_text(
@@ -140,6 +151,35 @@ def build_corpus_from_documents(
     )
 
     return commitment, out_dir
+
+
+def generate_synthetic_canaries(
+    seed_hex: str,
+    *,
+    count: int = 8,
+    tokens_per_canary: int = 48,
+) -> list[tuple[str, str]]:
+    """Deterministically generate high-entropy synthetic canary documents for contamination auditing.
+
+    An uncontaminated model cannot predict fresh cryptographic hex-word sequences
+    significantly below ~3.0 bits/byte. If a future model achieves suspiciously low
+    BPB on `domain == "canary"`, corpus leakage is immediately flagged in the receipt.
+    """
+    import hashlib
+
+    canaries: list[tuple[str, str]] = []
+    seed_bytes = bytes.fromhex(seed_hex)
+    for i in range(count):
+        xof = hashlib.shake_256(seed_bytes + f":vpp-canary-v0.2:{i}".encode("utf-8"))
+        raw_bytes = xof.digest(tokens_per_canary * 4)
+        chunks = [raw_bytes[j : j + 4].hex() for j in range(0, len(raw_bytes), 4)]
+        text = (
+            f"VPP-CANARY-V02-{i:03d} "
+            + " ".join(chunks)
+            + f" END-CANARY-{i:03d}"
+        )
+        canaries.append((text, "canary"))
+    return canaries
 
 
 def resolve_newest_fineweb_config(dataset: str = DEFAULT_DATASET) -> str:
@@ -160,7 +200,8 @@ def build_hf_corpus_snapshot(
     dataset_config: str | None = None,
     split: str = DEFAULT_SPLIT,
     target_non_ws_chars: int = DEFAULT_TARGET_NON_WS_CHARS,
-    scoring_spec: ScoringSpec | None = None,
+    scoring_spec: ScoringSpec | ScoringSpecV02 | None = None,
+    num_canaries: int = 0,
 ) -> tuple[CorpusCommitment, Path]:
     """Stream a post-cutoff snapshot from HuggingFace Hub and commit it locally."""
     from datasets import load_dataset
@@ -173,11 +214,20 @@ def build_hf_corpus_snapshot(
 
     ds = load_dataset(dataset, name=config, split=split, streaming=True, revision=revision)
 
-    def _doc_iter() -> Iterable[str]:
+    def _doc_iter() -> Iterable[tuple[str, str]]:
+        # First plant deterministic high-entropy synthetic canaries if requested
+        if num_canaries > 0:
+            from blake3 import blake3 as _blake3
+
+            seed_hex = _blake3(
+                f"{dataset}:{config}:{revision}:{snapshot_date}".encode("utf-8")
+            ).hexdigest()
+            for c_text, c_domain in generate_synthetic_canaries(seed_hex, count=num_canaries):
+                yield (c_text, c_domain)
         for row in ds:
             text = row.get("text")
             if isinstance(text, str) and text.strip():
-                yield text
+                yield (text, "web")
 
     return build_corpus_from_documents(
         _doc_iter(),
@@ -191,20 +241,23 @@ def build_hf_corpus_snapshot(
     )
 
 
-def load_corpus_snapshot(snapshot_dir: Path) -> tuple[CorpusCommitment, list[str]]:
-    """Load an offline corpus snapshot and verify its Merkle root."""
+def load_corpus_snapshot_with_domains(
+    snapshot_dir: Path,
+) -> tuple[CorpusCommitment, list[tuple[str, str]]]:
+    """Load an offline corpus snapshot with optional per-document domain tags and verify Merkle root."""
     manifest_path = snapshot_dir / "manifest.json"
     docs_path = snapshot_dir / "documents.jsonl"
     commitment = CorpusCommitment.from_dict(json.loads(manifest_path.read_text(encoding="utf-8")))
 
-    docs: list[str] = []
+    docs: list[tuple[str, str]] = []
     doc_digests: list[bytes] = []
     total_bytes = 0
     with docs_path.open("r", encoding="utf-8") as f:
         for line in f:
             row = json.loads(line)
             text = row["text"]
-            docs.append(text)
+            domain = str(row.get("domain", "web"))
+            docs.append((text, domain))
             b = text.encode("utf-8")
             doc_digests.append(blake3_bytes(b))
             total_bytes += len(b)
@@ -218,3 +271,9 @@ def load_corpus_snapshot(snapshot_dir: Path) -> tuple[CorpusCommitment, list[str
         raise ValueError("Corpus document_count or byte_count mismatch against manifest")
 
     return commitment, docs
+
+
+def load_corpus_snapshot(snapshot_dir: Path) -> tuple[CorpusCommitment, list[str]]:
+    """Load an offline corpus snapshot and verify its Merkle root."""
+    commitment, docs_with_domains = load_corpus_snapshot_with_domains(snapshot_dir)
+    return commitment, [text for text, _ in docs_with_domains]

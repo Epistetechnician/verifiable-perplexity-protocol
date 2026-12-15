@@ -188,4 +188,45 @@ CLI: `python -m vpp challenge --receipt <receipt.json> --leaves <nll_leaves.bin.
 4. **Cross-hardware floating-point drift:** Per-position NLLs are computed in `float32` and quantized to integer micro-nats, but GPU floating-point non-associativity means bitwise equality of `nll_merkle_root` is a same-hardware property. Cross-hardware replication should expect per-position deviations on the order of `float32` epsilon; statistically, aggregate metrics (`bits_per_byte`, `mean_nll_per_token`) reproduced within ~2e-4 bits/byte in measured cross-hardware replication (see item 5) — dominated by dtype precision rather than hardware. A formal cross-hardware tolerance band is future work; v0.1 replications should report their `hardware` string and compare aggregates, not just roots.
 5. **Compute dtype is recorded but not pinned:** v0.1 records `model_dtype` in receipt caveats (all leaderboard runs used `bfloat16` on L40S) but does not mandate a dtype in `ScoringSpec`. Replication testing showed same-hardware bf16→bf16 reproduction is bitwise exact (zero micro-nat deviation), while cross-hardware fp32-on-MPS vs bf16-on-L40S diverges by ~2e-4 bits/byte in aggregate — dtype precision, not hardware per se, is the dominant divergence source. v0.2 will pin `dtype` in `ScoringSpec` and treat unpinned-dtype receipts as non-bitwise-replicable.
 6. **Execution environment not recorded in receipts:** v0.1 receipts record `hardware` and `model_dtype` (in caveats) but not resolved torch/transformers/CUDA versions, and the Modal worker image specified floating lower bounds rather than exact pins. Bitwise replication therefore depends on environment details external to the receipt. v0.2 will embed resolved package versions and container image digests in every receipt.
-7. **No TEE (T2) and no STARK proofs (T3):** v0.1 is a T1 open-weight machine-attested reference implementation; anyone can independently re-run the open harness on the open corpus and weights to reproduce the Merkle root and metrics, but cryptographic execution proofs are not yet attached.
+7. **No TEE (T2) and no STARK proofs (T3):** v0.1/v0.2 is a T1 open-weight machine-attested reference implementation; anyone can independently re-run the open harness (or run $O(k)$ spot-check re-execution) on the open corpus and weights to reproduce the Merkle root and metrics, but TEE / STARK execution proofs are not yet attached.
+
+---
+
+## 8. VPP v0.2 Protocol Extensions (Backward-Compatible with v0.1)
+
+VPP v0.2 closes five structural gaps in v0.1 while keeping all `vpp-receipt-0.1` and `vpp-challenge-0.1` artifacts verifiable.
+
+### 8.1 Domain-Separated Merkle Sum Tree (MST, `nll_sum_merkle_root`)
+To cryptographically bind `total_nll_micro_nats` and `total_positions` in $O(1)$ without downloading all leaves:
+- **Leaf node:** `H = BLAKE3(0x02 || u64_le(u_t))`, `sum = u_t`, `count = 1`.
+- **Internal node:** `sum = left.sum + right.sum`, `count = left.count + right.count`,
+  `H = BLAKE3(0x03 || left.H || right.H || u128_le(sum) || u64_le(count))`.
+- **Odd level width:** Promote the trailing node unchanged (no duplication, preserving exact subtree sums and counts).
+- **Proof verification:** Given `(leaf_value, proof, expected_root, expected_total_sum, expected_total_count)`, fold sibling `(side, sibling_hash, sibling_sum, sibling_count)` upward and assert equality of `(root_hash, total_sum, total_count)`.
+
+### 8.2 `ScoringSpec` v0.2 (`vpp-0.2`) & Exact Corpus Byte Accounting
+- Replaces tokenizer-dependent `min_window_tokens` with tokenizer-independent `min_doc_bytes` (default `256` UTF-8 bytes) so every model scores the exact same set of documents.
+- Pins `dtype` (`"bfloat16"` or `"float32"`) inside `ScoringSpec` (hashed into `scoring_spec_hash`).
+- Sets `byte_accounting = "exact-corpus-utf8"`: every model's BPB denominator is the exact UTF-8 byte length of the eligible canonical documents (`total_utf8_bytes`), eliminating special-token decode drift and `w[0]`-drop bias.
+- Records resolved runtime versions in `env_versions` (`python`, `torch`, `transformers`, `tokenizers`, `blake3`, `platform`).
+- Strict aggregate math check inside `verify_receipt`: rejects any receipt whose `bits_per_byte_micro` or `mean_nll_per_token_micro_nats` disagrees with exact integer arithmetic over `(total_nll_micro_nats, total_positions, total_utf8_bytes)`.
+
+### 8.3 Domain-Tagged Corpora & Synthetic Canary Contamination Audit
+- `documents.jsonl` supports per-document `domain` tags (default `"web"`; synthetic canaries tagged `"canary"`).
+- `generate_synthetic_canaries(seed_hex, count, tokens_per_canary)` deterministically plants high-entropy hex strings derived via `SHAKE256`.
+- v0.2 receipts report per-domain `domain_metrics` and a machine-readable `canary_audit` comparing canary BPB against an entropy floor (`2.5` BPB default -> `"CLEAN"` vs `"CONTAMINATION_SUSPECTED"`).
+
+### 8.4 Sublinear $O(k)$ Spot-Check Re-Execution (`vpp-spotcheck-0.2`) & Anytime-Valid E-Process
+- `python -m vpp spot-check` fetches a post-commitment drand beacon (supporting both `mainnet` and `quicknet` chain metadata, enforcing `t_beacon > t_receipt` and `overall_pass == True` inside `verify_challenge_receipt`), derives $k$ challenged positions, maps them to their $\le k$ source windows, and re-runs forward passes on *only those windows*.
+- Each challenged position is verified against the MST (`nll_sum_merkle_root`) and fed into `SpotCheckEProcess` (`vpp/eprocess.py`):
+  - Uses a symmetric dead-zone odd-monotone transform $z_t \in (-1, 1)$ with cross-hardware tolerance $\epsilon_{\text{hw}}$ and predictable Empirical-Bernstein / Kelly betting $\lambda_t \in [0, 0.75]$.
+  - Valid on **unbounded** per-token NLLs ($x_t \in [0, \infty)$) without clipping or sub-Gaussian assumptions; by Ville's inequality, $P_{H_0}(\exists n : E_n \ge 1/\alpha) \le \alpha$ under arbitrary optional stopping.
+  - Emits an integer-only canonical JSON `EProcessTranscript` (`CONSISTENT` vs `FRAUD_DETECTED`).
+
+### 8.5 Executable Adversarial Fraud Demonstration
+`python -m vpp demo-fraud` reproduces five attacks end-to-end and asserts every attack is caught:
+1. Aggregate lie (honest leaves, -10% reported BPB) -> caught by MST + aggregate math check.
+2. Tail loss capping (capping NLL at 8.0 nats) -> caught by `SpotCheckEProcess`.
+3. Subtle downward shaving under $\pm 0.002$ nat bf16 hardware noise -> caught by `SpotCheckEProcess`.
+4. Post-hoc drand beacon cherry-picking -> caught by strict temporal ordering check.
+5. Synthetic canary memorization -> caught by `canary_audit` entropy floor.

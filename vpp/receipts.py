@@ -20,8 +20,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 from .canon import blake3_hex, canonical_digest, canonical_json_bytes
+from .scoring import verify_aggregate_math
 
 RECEIPT_FORMAT = "vpp-receipt-0.1"
+RECEIPT_FORMAT_V02 = "vpp-receipt-0.2"
+SUPPORTED_RECEIPT_FORMATS = (RECEIPT_FORMAT, RECEIPT_FORMAT_V02)
 CLAIM_CEILING = "MachineAttested-T1-OpenWeight"
 
 
@@ -87,9 +90,18 @@ class VPPReceipt:
     pubkey_hex: str
     claim_ceiling: str
     caveats: list[str]
+    # Optional v0.2 fields (omitted from serialization when None for v0.1 backward compat)
+    nll_sum_merkle_root: str | None = None
+    env_versions: dict[str, Any] | None = None
+    domain_metrics: dict[str, Any] | None = None
+    canary_audit: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        for opt in ("nll_sum_merkle_root", "env_versions", "domain_metrics", "canary_audit"):
+            if d[opt] is None:
+                del d[opt]
+        return d
 
     def digest(self) -> str:
         """BLAKE3 digest of the full signed canonical receipt."""
@@ -97,7 +109,11 @@ class VPPReceipt:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "VPPReceipt":
-        return cls(**{k: d[k] for k in cls.__dataclass_fields__})
+        kwargs: dict[str, Any] = {}
+        for k in cls.__dataclass_fields__:
+            if k in d:
+                kwargs[k] = d[k]
+        return cls(**kwargs)
 
 
 def _unsigned_payload(receipt_dict: dict[str, Any]) -> dict[str, Any]:
@@ -128,8 +144,9 @@ def verify_receipt(
     """Verify Ed25519 signature, internal commitment consistency, and optional chain link."""
     d = receipt.to_dict() if isinstance(receipt, VPPReceipt) else dict(receipt)
 
-    if d.get("receipt_format") != RECEIPT_FORMAT:
-        return False, f"Unsupported receipt_format: {d.get('receipt_format')}"
+    fmt = d.get("receipt_format")
+    if fmt not in SUPPORTED_RECEIPT_FORMATS:
+        return False, f"Unsupported receipt_format: {fmt}"
 
     # Check embedded commitment hashes
     if d.get("corpus_commitment", {}).get("merkle_root") != d.get("corpus_merkle_root"):
@@ -138,6 +155,28 @@ def verify_receipt(
     computed_spec_hash = canonical_digest(d.get("scoring_spec", {}))
     if computed_spec_hash != d.get("scoring_spec_hash"):
         return False, "scoring_spec_hash does not match embedded scoring_spec"
+
+    # Enforce mathematical consistency between global integer sums and reported BPB / mean NLL
+    try:
+        math_ok, math_msg = verify_aggregate_math(
+            int(d["total_nll_micro_nats"]),
+            int(d["total_positions"]),
+            int(d["total_utf8_bytes"]),
+            int(d["mean_nll_per_token_micro_nats"]),
+            int(d["bits_per_byte_micro"]),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        return False, f"Malformed aggregate metric fields: {exc}"
+    if not math_ok:
+        return False, f"Aggregate metric inconsistency: {math_msg}"
+
+    if fmt == RECEIPT_FORMAT_V02:
+        mst_root = d.get("nll_sum_merkle_root")
+        if not isinstance(mst_root, str) or len(mst_root) != 64:
+            return False, "v0.2 receipt missing valid 64-char hex nll_sum_merkle_root"
+        env_v = d.get("env_versions")
+        if not isinstance(env_v, dict) or not {"python", "torch", "transformers"}.issubset(env_v.keys()):
+            return False, "v0.2 receipt missing required env_versions (python, torch, transformers)"
 
     if check_prev_digest and d.get("prev_receipt_digest") != expected_prev_digest:
         return (

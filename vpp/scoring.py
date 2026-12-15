@@ -43,6 +43,51 @@ class ScoringSpec:
         return cls(**{k: d[k] for k in cls.__dataclass_fields__})
 
 
+@dataclass(frozen=True)
+class ScoringSpecV02:
+    """VPP v0.2 ScoringSpec: pinned dtype, tokenizer-independent byte filtering, Merkle Sum Tree."""
+
+    spec_version: str = "vpp-0.2"
+    context_len: int = 2048
+    stride: int = 2048
+    min_doc_bytes: int = 256
+    min_window_tokens: int = 2
+    dtype: str = "bfloat16"
+    byte_accounting: str = "corpus-utf8-no-special"
+    commitment_tree: str = "merkle-sum-tree-blake3"
+    nll_unit: str = "micro-nats"
+    aggregation: str = "global-sums"
+    capping: str = "none"
+    document_boundary: str = "independent"
+    first_positions: str = "all-scored"
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def spec_hash(self) -> str:
+        return canonical_digest(self.to_dict())
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "ScoringSpecV02":
+        return cls(**{k: d[k] for k in cls.__dataclass_fields__})
+
+
+AnyScoringSpec = ScoringSpec | ScoringSpecV02
+
+
+def parse_scoring_spec(d: dict[str, Any]) -> AnyScoringSpec:
+    if d.get("spec_version") == "vpp-0.2":
+        return ScoringSpecV02.from_dict(d)
+    return ScoringSpec.from_dict(d)
+
+
+def document_passes_filter(text: str, spec: AnyScoringSpec) -> bool:
+    """In v0.2, filter documents by canonical UTF-8 byte length (tokenizer-independent)."""
+    if isinstance(spec, ScoringSpecV02):
+        return len(text.encode("utf-8")) >= spec.min_doc_bytes
+    return True
+
+
 def nll_to_micro_nats(nll_nats: float) -> int:
     """Quantize a non-negative NLL in nats to fixed-point integer micro-nats."""
     if not math.isfinite(nll_nats):
@@ -101,18 +146,48 @@ def compute_window_nlls_micro_nats(
     return [nll_to_micro_nats(v) for v in losses_list]
 
 
-def compute_window_scored_utf8_bytes(tokenizer: Any, window_token_ids: Sequence[int]) -> int:
-    """Count exact UTF-8 bytes of the scored target tokens `window_token_ids[1:]`.
+def compute_window_scored_utf8_bytes(
+    tokenizer: Any,
+    window_token_ids: Sequence[int],
+    *,
+    skip_special_tokens: bool = False,
+) -> int:
+    """Count UTF-8 bytes of the scored target tokens `window_token_ids[1:]`.
 
-    Because position t predicts token t+1, the scored tokens in a window are
-    `window_token_ids[1:]`. Decoding them with `skip_special_tokens=False` and
-    measuring UTF-8 byte length gives a tokenizer-independent byte denominator
-    that works uniformly across BPE, byte-level BPE, and Unigram tokenizers.
+    In v0.1 (`skip_special_tokens=False`), special token literal strings could
+    be included if present. In v0.2 (`skip_special_tokens=True`), special tokens
+    are excluded so they can never inflate the byte denominator.
     """
     if len(window_token_ids) < 2:
         return 0
-    decoded = tokenizer.decode(list(window_token_ids[1:]), skip_special_tokens=False)
+    decoded = tokenizer.decode(list(window_token_ids[1:]), skip_special_tokens=skip_special_tokens)
     return len(decoded.encode("utf-8"))
+
+
+def verify_aggregate_math(
+    total_nll_micro_nats: int,
+    total_positions: int,
+    total_utf8_bytes: int,
+    mean_nll_per_token_micro_nats: int,
+    bits_per_byte_micro: int,
+) -> tuple[bool, str]:
+    """Verify that reported fixed-point aggregate metrics match integer sums."""
+    if total_positions <= 0 or total_utf8_bytes <= 0 or total_nll_micro_nats < 0:
+        return False, "Non-positive counts or negative total_nll_micro_nats"
+    expected = aggregate_metrics(total_nll_micro_nats, total_positions, total_utf8_bytes)
+    if expected.mean_nll_per_token_micro_nats != mean_nll_per_token_micro_nats:
+        return (
+            False,
+            f"mean_nll_per_token_micro_nats mismatch: claimed={mean_nll_per_token_micro_nats}, "
+            f"expected={expected.mean_nll_per_token_micro_nats}",
+        )
+    if expected.bits_per_byte_micro != bits_per_byte_micro:
+        return (
+            False,
+            f"bits_per_byte_micro mismatch: claimed={bits_per_byte_micro}, "
+            f"expected={expected.bits_per_byte_micro}",
+        )
+    return True, "ok"
 
 
 @dataclass(frozen=True)

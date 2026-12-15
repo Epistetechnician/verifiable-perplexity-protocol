@@ -3,3 +3,6 @@ keys/
 __pycache__/
 *.pyc
 .pytest_cache/
+# large corpus text and leaf dumps are mirrored on HF: Episte/vpp-t1-artifacts
+artifacts/corpus/*/documents.jsonl
+artifacts/runs/*/nll_leaves.bin.zst

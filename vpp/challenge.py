@@ -34,18 +34,34 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 from .canon import blake3_bytes, blake3_hex, canonical_digest, canonical_json_bytes
+from .corpus import load_corpus_snapshot_with_domains
+from .eprocess import (
+    DEFAULT_ALPHA_PPM,
+    DEFAULT_HW_TOLERANCE_MICRO_NATS,
+    adjudicate_spot_check,
+)
 from .leaves import load_nll_leaves
-from .merkle import MerkleTree, encode_u64_le
+from .merkle import MerkleSumTree, MerkleTree, encode_u64_le
 from .receipts import (
     CLAIM_CEILING,
+    RECEIPT_FORMAT_V02,
     load_or_create_keypair,
     read_chain_head,
     utc_now_iso,
     verify_receipt,
     write_chain_head,
 )
+from .scoring import (
+    ScoringSpecV02,
+    compute_window_nlls_micro_nats,
+    document_passes_filter,
+    parse_scoring_spec,
+    split_document_windows,
+)
 
 CHALLENGE_RECEIPT_FORMAT = "vpp-challenge-0.1"
+CHALLENGE_RECEIPT_FORMAT_V02 = "vpp-challenge-0.2"
+SPOTCHECK_RECEIPT_FORMAT = "vpp-spotcheck-0.2"
 DEFAULT_NUM_CHALLENGES = 64
 
 DRAND_ENDPOINTS: tuple[str, ...] = (
@@ -56,6 +72,11 @@ DRAND_ENDPOINTS: tuple[str, ...] = (
 # drand mainnet (default) parameters: round 1 emitted at genesis_time, period = 30s
 DRAND_MAINNET_GENESIS = 1595431050
 DRAND_MAINNET_PERIOD = 30
+
+# drand quicknet (unchained, 3s period, BLS12-381 G1 signatures)
+DRAND_QUICKNET_CHAIN_HASH = "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971"
+DRAND_QUICKNET_GENESIS = 1692803367
+DRAND_QUICKNET_PERIOD = 3
 
 
 class DrandFetchError(RuntimeError):
@@ -72,6 +93,8 @@ class DrandBeacon:
     randomness: str  # 64-char lowercase hex (32 bytes)
     timestamp_unix: int
     endpoint: str
+    signature: str = ""  # BLS12-381 threshold signature hex when returned by drand
+    chain_hash: str = ""  # drand chain hash (e.g. quicknet or mainnet)
 
     @property
     def timestamp_iso(self) -> str:
@@ -143,7 +166,14 @@ def fetch_drand_round(
                 raise ValueError(f"Unexpected randomness length: {len(rand_hex)}")
             bytes.fromhex(rand_hex)  # validate hex
             ts = drand_round_timestamp(r, genesis_time=genesis_time, period=period)
-            return DrandBeacon(round=r, randomness=rand_hex, timestamp_unix=ts, endpoint=base)
+            sig_hex = str(data.get("signature", "")).lower()
+            return DrandBeacon(
+                round=r,
+                randomness=rand_hex,
+                timestamp_unix=ts,
+                endpoint=base,
+                signature=sig_hex,
+            )
         except Exception as exc:
             errors.append(f"{url}: {exc}")
 
@@ -327,17 +357,29 @@ def verify_challenge_receipt(
     *,
     expected_prev_digest: str | None = None,
     check_prev_digest: bool = False,
+    require_pass: bool = True,
 ) -> tuple[bool, str]:
     d = receipt.to_dict() if isinstance(receipt, ChallengeReceipt) else dict(receipt)
 
-    if d.get("receipt_format") != CHALLENGE_RECEIPT_FORMAT:
-        return False, f"Unsupported receipt_format: {d.get('receipt_format')}"
+    fmt = d.get("receipt_format")
+    if fmt not in (CHALLENGE_RECEIPT_FORMAT, CHALLENGE_RECEIPT_FORMAT_V02, SPOTCHECK_RECEIPT_FORMAT):
+        return False, f"Unsupported receipt_format: {fmt}"
 
     if check_prev_digest and d.get("prev_challenge_digest") != expected_prev_digest:
         return (
             False,
             f"prev_challenge_digest mismatch: got {d.get('prev_challenge_digest')}, expected {expected_prev_digest}",
         )
+
+    # Enforce strict commit-before-challenge temporal ordering
+    try:
+        beacon_unix = parse_iso_utc(str(d["drand_timestamp"]))
+        check_beacon_ordering(str(d["target_receipt_timestamp"]), beacon_unix)
+    except Exception as exc:
+        return False, f"Beacon ordering check failed: {exc}"
+
+    if require_pass and not bool(d.get("overall_pass")):
+        return False, "Challenge receipt overall_pass is False"
 
     # Re-verify position derivation determinism
     try:
@@ -404,12 +446,23 @@ def execute_challenge(
     )
 
     tree = MerkleTree([encode_u64_le(v) for v in leaves_u64])
+    is_v02 = receipt_dict.get("receipt_format") == RECEIPT_FORMAT_V02
+    sum_tree = MerkleSumTree(leaves_u64) if is_v02 else None
+    expected_sum_root = str(receipt_dict.get("nll_sum_merkle_root", ""))
+    expected_total_nll = int(receipt_dict["total_nll_micro_nats"])
+
     position_results: list[dict[str, Any]] = []
     all_verified = True
     for pos in positions:
         val = leaves_u64[pos]
         proof = tree.prove(pos)
         verified = MerkleTree.verify_proof(encode_u64_le(val), proof, nll_merkle_root)
+        if is_v02 and sum_tree is not None:
+            sproof = sum_tree.prove(pos)
+            sum_ok = MerkleSumTree.verify_proof(
+                val, sproof, expected_sum_root, expected_total_nll, total_positions
+            )
+            verified = verified and sum_ok
         if not verified:
             all_verified = False
         position_results.append(
@@ -421,6 +474,12 @@ def execute_challenge(
         )
 
     overall_pass = all_verified and (tree.root_hex == nll_merkle_root)
+    if is_v02 and sum_tree is not None:
+        overall_pass = (
+            overall_pass
+            and (sum_tree.root_hex == expected_sum_root)
+            and (sum_tree.total_sum == expected_total_nll)
+        )
 
     priv_key, pubkey_hex = load_or_create_keypair(key_path)
     prev_digest = read_chain_head(chain_head_path) if chain_head_path else None
@@ -464,3 +523,201 @@ def execute_challenge(
         write_chain_head(chain_head_path, challenge_digest)
 
     return challenge_receipt, challenge_digest
+
+
+def execute_spot_check(
+    receipt_path: Path,
+    corpus_dir: Path,
+    leaves_path: Path,
+    beacon: DrandBeacon,
+    *,
+    key_path: Path,
+    chain_head_path: Path | None = None,
+    output_path: Path | None = None,
+    num_challenges: int = DEFAULT_NUM_CHALLENGES,
+    device: str | None = None,
+    alpha_ppm: int = DEFAULT_ALPHA_PPM,
+    hw_tolerance_micro_nats: int = DEFAULT_HW_TOLERANCE_MICRO_NATS,
+) -> tuple[dict[str, Any], str]:
+    """Sublinear O(k) beacon-derived window spot-check with anytime-valid e-process adjudication.
+
+    Instead of re-evaluating the entire corpus, maps the `k` drand-challenged
+    positions to their <= k unique source windows, runs model forward passes ONLY
+    on those windows, checks Merkle/MST inclusion proofs, and runs `SpotCheckEProcess`
+    over `(committed_nll, recomputed_nll)` pairs.
+    """
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    from .harness import _select_device_and_dtype, resolve_model_snapshot
+
+    receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
+    ok, target_digest = verify_receipt(receipt_dict)
+    if not ok:
+        raise ValueError(f"Target receipt failed verification: {target_digest}")
+
+    check_beacon_ordering(receipt_dict["timestamp"], beacon.timestamp_unix)
+
+    leaves_u64 = load_nll_leaves(leaves_path, verify_meta=True)
+    total_positions = int(receipt_dict["total_positions"])
+    if len(leaves_u64) != total_positions:
+        raise ValueError(
+            f"Leaves count ({len(leaves_u64)}) != receipt total_positions ({total_positions})"
+        )
+
+    nll_merkle_root = str(receipt_dict["nll_merkle_root"])
+    positions = derive_challenge_positions(
+        beacon.randomness,
+        target_digest,
+        nll_merkle_root,
+        total_positions,
+        num_challenges=num_challenges,
+    )
+
+    # Verify corpus commitment matches receipt
+    commitment, docs_with_domains = load_corpus_snapshot_with_domains(corpus_dir)
+    if commitment.merkle_root != receipt_dict["corpus_merkle_root"]:
+        raise ValueError("Corpus snapshot merkle_root does not match target receipt")
+
+    spec = parse_scoring_spec(receipt_dict["scoring_spec"])
+    is_v02 = receipt_dict.get("receipt_format") == RECEIPT_FORMAT_V02
+
+    snapshot_dir, _ = resolve_model_snapshot(
+        str(receipt_dict["model"]), revision=str(receipt_dict["model_revision"])
+    )
+    tokenizer = AutoTokenizer.from_pretrained(str(snapshot_dir), local_files_only=True)
+
+    # Build deterministic position -> (win_idx, offset_in_window) index without running the model
+    target_set = set(positions)
+    windows_needed: dict[int, list[int]] = {}
+    pos_to_win: dict[int, tuple[int, int]] = {}
+    cursor = 0
+    win_idx = 0
+    for doc, _domain in docs_with_domains:
+        if not document_passes_filter(doc, spec):
+            continue
+        token_ids = tokenizer.encode(doc)
+        for win in split_document_windows(token_ids, spec):
+            win_len = len(win) - 1
+            win_end = cursor + win_len
+            for pos in target_set:
+                if cursor <= pos < win_end:
+                    windows_needed[win_idx] = win
+                    pos_to_win[pos] = (win_idx, pos - cursor)
+            cursor = win_end
+            win_idx += 1
+            if cursor >= total_positions:
+                break
+        if cursor >= total_positions:
+            break
+
+    total_windows = win_idx
+    if len(pos_to_win) != len(positions):
+        raise ValueError(
+            f"Could only map {len(pos_to_win)}/{len(positions)} challenged positions to corpus windows"
+        )
+
+    dev, dtype = _select_device_and_dtype(
+        device,
+        pinned_dtype=spec.dtype if isinstance(spec, ScoringSpecV02) else None,
+    )
+    model = AutoModelForCausalLM.from_pretrained(
+        str(snapshot_dir), local_files_only=True, torch_dtype=dtype
+    )
+    model.eval()
+    model.to(dev)
+
+    recomputed_by_win: dict[int, list[int]] = {}
+    with torch.no_grad():
+        for w_idx, win in sorted(windows_needed.items()):
+            input_tensor = torch.tensor([win], dtype=torch.long, device=dev)
+            logits = model(input_ids=input_tensor).logits[0]
+            recomputed_by_win[w_idx] = compute_window_nlls_micro_nats(logits, input_tensor[0])
+
+    del model
+    if dev.type == "cuda":
+        torch.cuda.empty_cache()
+
+    tree = MerkleTree([encode_u64_le(v) for v in leaves_u64])
+    sum_tree = MerkleSumTree(leaves_u64) if is_v02 else None
+    expected_sum_root = str(receipt_dict.get("nll_sum_merkle_root", ""))
+    expected_total_nll = int(receipt_dict["total_nll_micro_nats"])
+
+    pairs: list[tuple[int, int]] = []
+    position_results: list[dict[str, Any]] = []
+    all_proofs_ok = True
+    for pos in positions:
+        committed = leaves_u64[pos]
+        w_idx, off = pos_to_win[pos]
+        recomputed = recomputed_by_win[w_idx][off]
+        pairs.append((committed, recomputed))
+
+        proof_ok = MerkleTree.verify_proof(encode_u64_le(committed), tree.prove(pos), nll_merkle_root)
+        if is_v02 and sum_tree is not None:
+            proof_ok = proof_ok and MerkleSumTree.verify_proof(
+                committed, sum_tree.prove(pos), expected_sum_root, expected_total_nll, total_positions
+            )
+        if not proof_ok:
+            all_proofs_ok = False
+        position_results.append(
+            {
+                "committed_nll_micro_nats": committed,
+                "diff_micro_nats": recomputed - committed,
+                "position": pos,
+                "proof_verified": proof_ok,
+                "recomputed_nll_micro_nats": recomputed,
+                "window_index": w_idx,
+            }
+        )
+
+    ep_transcript = adjudicate_spot_check(
+        pairs,
+        alpha_ppm=alpha_ppm,
+        hw_tolerance_micro_nats=hw_tolerance_micro_nats,
+    )
+    roots_ok = tree.root_hex == nll_merkle_root
+    if is_v02 and sum_tree is not None:
+        roots_ok = roots_ok and (sum_tree.root_hex == expected_sum_root) and (sum_tree.total_sum == expected_total_nll)
+
+    overall_pass = all_proofs_ok and roots_ok and (not ep_transcript.rejected)
+    speedup_x100 = int(round((total_windows / max(1, len(windows_needed))) * 100))
+
+    priv_key, pubkey_hex = load_or_create_keypair(key_path)
+    prev_digest = read_chain_head(chain_head_path) if chain_head_path else None
+
+    payload: dict[str, Any] = {
+        "claim_ceiling": CLAIM_CEILING,
+        "derived_positions": positions,
+        "drand_randomness": beacon.randomness,
+        "drand_round": beacon.round,
+        "drand_timestamp": beacon.timestamp_iso,
+        "eprocess_transcript": ep_transcript.to_dict(),
+        "num_challenges": len(positions),
+        "overall_pass": overall_pass,
+        "position_results": position_results,
+        "prev_challenge_digest": prev_digest,
+        "pubkey_hex": pubkey_hex,
+        "receipt_format": SPOTCHECK_RECEIPT_FORMAT,
+        "speedup_factor_x100": speedup_x100,
+        "target_model": receipt_dict["model"],
+        "target_nll_merkle_root": nll_merkle_root,
+        "target_receipt_digest": target_digest,
+        "target_receipt_timestamp": receipt_dict["timestamp"],
+        "target_total_positions": total_positions,
+        "timestamp": utc_now_iso(),
+        "total_windows": total_windows,
+        "windows_reexecuted": len(windows_needed),
+    }
+    payload["signature"] = priv_key.sign(canonical_json_bytes(payload)).hex()
+    digest = canonical_digest(payload)
+
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(
+            json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+    if chain_head_path is not None:
+        write_chain_head(chain_head_path, digest)
+
+    return payload, digest

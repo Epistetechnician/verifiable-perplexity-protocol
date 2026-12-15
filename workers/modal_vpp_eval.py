@@ -12,7 +12,6 @@ Usage:
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -71,11 +70,14 @@ def eval_model_remote(
     max_positions: int = 2_000_000,
     batch_size: int = 4,
     dump_leaves: bool = False,
+    v02: bool = True,
+    dtype: str = "bfloat16",
 ) -> dict[str, Any]:
     import tempfile
 
     sys.path.insert(0, "/app")
     from vpp.harness import evaluate_model_on_corpus
+    from vpp.scoring import ScoringSpec, ScoringSpecV02
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -86,6 +88,7 @@ def eval_model_remote(
 
         out_dir = tmp_path / "out"
         key_path = tmp_path / "ephemeral.pem"
+        spec = ScoringSpecV02(dtype=dtype) if v02 else ScoringSpec()
 
         res = evaluate_model_on_corpus(
             model_id,
@@ -93,6 +96,7 @@ def eval_model_remote(
             output_dir=out_dir,
             key_path=key_path,
             chain_head_path=None,
+            spec=spec,
             hardware="modal-l40s",
             device="cuda",
             batch_size=batch_size,
@@ -102,11 +106,15 @@ def eval_model_remote(
 
         out: dict[str, Any] = {
             "model": model_id,
-            "unsigned_receipt": {
-                k: v
-                for k, v in res.receipt.to_dict().items()
-                if k not in ("signature", "pubkey_hex", "prev_receipt_digest")
-            },
+            "unsigned_receipt": json.loads(
+                json.dumps(
+                    {
+                        k: v
+                        for k, v in res.receipt.to_dict().items()
+                        if k not in ("signature", "pubkey_hex", "prev_receipt_digest")
+                    }
+                )
+            ),
             "proofs_json": (out_dir / "nll_proofs.json").read_text(encoding="utf-8"),
         }
         if dump_leaves:
@@ -128,6 +136,8 @@ def main(
     dump_leaves: bool = False,
     output_dir: str = "",
     chain_head: str = "",
+    v02: bool = True,
+    dtype: str = "bfloat16",
 ) -> None:
     import subprocess
 
@@ -170,6 +180,8 @@ def main(
                 max_positions=max_positions,
                 batch_size=batch_size,
                 dump_leaves=dump_leaves,
+                v02=v02,
+                dtype=dtype,
             )
             slug = model_id.replace("/", "__")
             out_dir = runs_dir / slug
@@ -221,7 +233,7 @@ def main(
         lb_path.write_text(
             json.dumps(
                 {
-                    "spec_version": "vpp-0.1",
+                    "spec_version": "vpp-0.2" if v02 else "vpp-0.1",
                     "sorted_by": "bits_per_byte_micro",
                     "models": receipts_summary,
                 },

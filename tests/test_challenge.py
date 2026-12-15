@@ -26,7 +26,7 @@ from vpp.receipts import (
     save_receipt,
     sign_receipt,
 )
-from vpp.scoring import ScoringSpec
+from vpp.scoring import ScoringSpec, aggregate_metrics
 
 # Fixed drand mainnet randomness fixture (round 6730869)
 FIXED_DRAND_RANDOMNESS = "0968e6c29bc1839b4edcb5f710b39c9e9da8405215d4639a685b2765e108b746"
@@ -48,6 +48,7 @@ def _make_signed_receipt(tmp_path: Path, nlls: list[int], timestamp: str) -> tup
         contamination_note="test",
     )
     tree = MerkleTree([encode_u64_le(v) for v in nlls])
+    agg = aggregate_metrics(sum(nlls), len(nlls), len(nlls) * 4)
     key_path = tmp_path / "dev.pem"
     priv, pub = load_or_create_keypair(key_path)
     unsigned = {
@@ -62,11 +63,11 @@ def _make_signed_receipt(tmp_path: Path, nlls: list[int], timestamp: str) -> tup
         "tokenizer_hash": "cc" * 32,
         "harness_version": "dd" * 32,
         "nll_merkle_root": tree.root_hex,
-        "total_positions": len(nlls),
-        "total_utf8_bytes": len(nlls) * 4,
-        "total_nll_micro_nats": sum(nlls),
-        "bits_per_byte_micro": 800_000,
-        "mean_nll_per_token_micro_nats": sum(nlls) // len(nlls),
+        "total_positions": agg.total_positions,
+        "total_utf8_bytes": agg.total_utf8_bytes,
+        "total_nll_micro_nats": agg.total_nll_micro_nats,
+        "bits_per_byte_micro": agg.bits_per_byte_micro,
+        "mean_nll_per_token_micro_nats": agg.mean_nll_per_token_micro_nats,
         "wall_clock_seconds": 1,
         "hardware": "test-cpu",
         "timestamp": timestamp,

@@ -1,12 +1,39 @@
-# VPP — Verifiable Perplexity Protocol (T1 Reference Implementation)
+# VPP — Verifiable Perplexity Protocol (v0.2 T1 Reference Implementation)
 
 Open-source, end-to-end verifiable measurement of pretraining cross-entropy loss.
 Design: [`docs/RFC-008.md`](docs/RFC-008.md) ·
-Specification: [`SPEC.md`](SPEC.md) · Launch writeup: [`writeup/LAUNCH.md`](writeup/LAUNCH.md)
+Specification: [`SPEC.md`](SPEC.md) · Launch writeup: [`writeup/LAUNCH.md`](writeup/LAUNCH.md) ·
+Interactive WebCrypto Verifier: [`docs/index.html`](docs/index.html)
 
 **Claim ceiling: `MachineAttested-T1-OpenWeight`** — machine-attested execution receipts over open
-weights, open corpus, and open harness. No TEE tier, no STARK execution proofs, no on-chain
-anchoring yet. Every receipt carries this ceiling in machine-readable form.
+weights, open corpus, and open harness. No TEE tier (T2), no STARK execution proofs (T3/T4), no
+on-chain anchoring yet. Every receipt carries this ceiling in machine-readable form.
+
+## What's new in VPP v0.2 (Hardening & Frontier Upgrades)
+
+1. **Merkle Sum Tree (MST) aggregate binding (`nll_sum_merkle_root`):** Every internal node hashes
+   `(0x03 || left_hash || right_hash || u128_le(left_sum + right_sum) || u64_le(left_count + right_count))`
+   with odd-node promotion (no duplication). The root cryptographically binds the exact global NLL sum
+   and leaf count in $O(1)$ — closing the aggregate-lie hole where a prover commits honest leaves but
+   lies about `total_nll_micro_nats` or `bits_per_byte_micro`.
+2. **Sublinear $O(k)$ spot-check re-execution (`python -m vpp spot-check`):** Maps $k$ drand-challenged
+   positions to their $\le k$ source windows, re-runs forward passes on *only those windows*, verifies
+   every MST proof, and adjudicates cross-hardware consistency with an **anytime-valid e-process**
+   (`vpp/eprocess.py`) safe on unbounded NLLs under optional stopping.
+3. **Tokenizer-independent `ScoringSpec` v0.2 (`vpp-0.2`):** Replaces `min_window_tokens` with
+   `min_doc_bytes`, pins `dtype` (`bfloat16` / `float32`), records resolved `env_versions`
+   (`torch`, `transformers`, `tokenizers`, `python`, `blake3`), and uses exact canonical corpus UTF-8
+   byte accounting (`total_utf8_bytes`) so every tokenizer is evaluated on the exact same denominator.
+4. **Synthetic canary contamination audit + domain breakdown:** `build-corpus --canaries 16` plants
+   deterministic high-entropy hex canaries alongside domain-tagged documents (`web`, `canary`, etc.)
+   and emits a machine-readable `canary_audit` (`CLEAN` / `CONTAMINATION_SUSPECTED`) in every v0.2 receipt.
+5. **Executable 5-attack adversarial fraud suite (`python -m vpp demo-fraud`):** Reproducibly demonstrates on
+   synthetic attack vectors how VPP v0.2 catches aggregate lies, tail loss capping, subtle downward shaving
+   under bf16 hardware drift, post-hoc drand cherry-picking, and canary memorization (within the T1 threat model).
+6. **Zero-trust in-browser WebCrypto verifier (`docs/index.html`):** Interactive static leaderboard +
+   client-side Ed25519 signature and exact fixed-point math verifier with one-click tamper simulation.
+
+All v0.1 receipts (`vpp-receipt-0.1`) remain 100% backward-compatible and verifiable.
 
 ## What this is
 
@@ -20,17 +47,21 @@ anchoring yet. Every receipt carries this ceiling in machine-readable form.
   root, with inclusion proofs for challenged positions.
 - A verification procedure that is a single command, not a trust relationship.
 
-## First results (2026-12, Modal L40S, total GPU cost $0.26)
+## VPP v0.2 Leaderboard (Modal L40S, pinned `bfloat16`, 16 planted canaries, ~$0.33 total)
 
-| Model | Bits-per-Byte | Mean NLL (nats/tok) | Receipt |
-| :--- | :---: | :---: | :--- |
-| `Qwen/Qwen2.5-7B` | **0.6599** | 2.2256 | `artifacts/runs/Qwen__Qwen2.5-7B/receipt.json` |
-| `Qwen/Qwen2.5-3B` | **0.6919** | 2.3336 | `artifacts/runs/Qwen__Qwen2.5-3B/receipt.json` |
-| `Qwen/Qwen3-1.7B-Base` | **0.7224** | 2.4367 | `artifacts/runs/Qwen__Qwen3-1.7B-Base/receipt.json` |
-| `Qwen/Qwen2.5-1.5B` | **0.7265** | 2.4504 | `artifacts/runs/Qwen__Qwen2.5-1.5B/receipt.json` |
-| `Qwen/Qwen2.5-0.5B` | **0.8146** | 2.7475 | `artifacts/runs/Qwen__Qwen2.5-0.5B/receipt.json` |
-| `EleutherAI/pythia-410m` | **0.8780** | 2.8629 | `artifacts/runs/EleutherAI__pythia-410m/receipt.json` |
-| `HuggingFaceTB/SmolLM2-135M` | **0.8840** | 2.8572 | `artifacts/runs/HuggingFaceTB__SmolLM2-135M/receipt.json` |
+Corpus: `artifacts/corpus/63edfd345441a11b` (`HuggingFaceFW/fineweb` `CC-MAIN-2025-26`, 1,397 web docs + 16 deterministic high-entropy canaries, `4,809,616` UTF-8 bytes). Every receipt commits both `nll_merkle_root` and `nll_sum_merkle_root` (Merkle Sum Tree), `env_versions`, `domain_metrics`, and `canary_audit`.
+
+| Model | Overall BPB | Web BPB | Canary Audit (floor 2.50) | Mean NLL (nats/tok) | Receipt |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| `Qwen/Qwen2.5-7B` | **0.6646** | 0.6600 | 3.626 (`CLEAN`) | 2.2309 | `artifacts/runs/Qwen__Qwen2.5-7B/receipt.json` |
+| `Qwen/Qwen2.5-3B` | **0.6966** | 0.6921 | 3.648 (`CLEAN`) | 2.3385 | `artifacts/runs/Qwen__Qwen2.5-3B/receipt.json` |
+| `Qwen/Qwen3-1.7B-Base` | **0.7271** | 0.7226 | 3.648 (`CLEAN`) | 2.4408 | `artifacts/runs/Qwen__Qwen3-1.7B-Base/receipt.json` |
+| `Qwen/Qwen2.5-1.5B` | **0.7312** | 0.7267 | 3.638 (`CLEAN`) | 2.4545 | `artifacts/runs/Qwen__Qwen2.5-1.5B/receipt.json` |
+| `Qwen/Qwen2.5-0.5B` | **0.8192** | 0.8147 | 3.683 (`CLEAN`) | 2.7498 | `artifacts/runs/Qwen__Qwen2.5-0.5B/receipt.json` |
+| `EleutherAI/pythia-410m` | **0.8825** | 0.8782 | 3.716 (`CLEAN`) | 2.8706 | `artifacts/runs/EleutherAI__pythia-410m/receipt.json` |
+| `HuggingFaceTB/SmolLM2-135M` | **0.8885** | 0.8842 | 3.677 (`CLEAN`) | 2.8583 | `artifacts/runs/HuggingFaceTB__SmolLM2-135M/receipt.json` |
+
+Live cross-hardware $O(k)$ spot-check (`drand` round `6731253`, Modal L40S CUDA `bfloat16` receipt verified on Apple Silicon MPS `bfloat16`): **31 / 1,521 windows re-executed (49.06× sublinear speedup)**, e-process verdict **`CONSISTENT`** (`max_ln(E) = 0.000`, `mean_diff = -0.005421 nats`), signed receipt at `artifacts/challenges/HuggingFaceTB__SmolLM2-135M_spotcheck_round_6731253.json`.
 
 ## Verify a receipt
 
@@ -112,15 +143,27 @@ Full artifact set (corpus snapshot `documents.jsonl`, leaf dumps, all receipts) 
   ~2e-4 bits/byte in aggregate — dtype precision is the dominant divergence source, and v0.2
   will pin `dtype` in `ScoringSpec` (see `SPEC.md` §7.5). Rankings are invariant at this scale.
 
-## Tests
+## Run a sublinear $O(k)$ spot-check & adversarial fraud demo
 
 ```bash
-python3 -m pytest tests/ -v    # 16/16 passing
+# 1. Run the 5-attack adversarial fraud demonstration (no GPU required, <1s):
+python3 -m vpp demo-fraud
+
+# 2. Sublinear O(k) beacon-driven spot-check re-execution + anytime-valid e-process adjudication:
+python3 -m vpp spot-check \
+  --receipt artifacts/runs/<model>/receipt.json \
+  --corpus-dir artifacts/corpus/<snapshot>/ \
+  --leaves artifacts/runs/<model>/nll_leaves.bin.zst \
+  --fetch --num-challenges 64
+
+# 3. Verify all tests (v0.1 backward compatibility + v0.2 MST, e-process, canaries, spot-check):
+python3 -m pytest tests/ -v    # 31/31 passing
 ```
 
 ## Honest limitations
 
-See `SPEC.md` §7. The short version: Ed25519 dev-key trust level (ML-DSA in v0.2), corpus
-re-crawl contamination caveat, per-token NLL is tokenizer-dependent (use bits-per-byte),
-no TEE/STARK tiers yet, and e-process challenge-round adjudication is specified in RFC-008
-but not yet implemented in this harness.
+See `SPEC.md` §7. The short version: Ed25519 dev-key trust level (ML-DSA-87 PQ signatures planned),
+corpus re-crawl contamination caveat (mitigated by synthetic canaries and post-cutoff crawls),
+per-token NLL is tokenizer-dependent (use bits-per-byte), and T2 (Intel TDX / NVIDIA Confidential
+Computing TEE attestation) and T3/T4 (Circle-STARK spot-check / full execution proofs) are specified
+in RFC-008 and not yet implemented in this T1 reference harness.

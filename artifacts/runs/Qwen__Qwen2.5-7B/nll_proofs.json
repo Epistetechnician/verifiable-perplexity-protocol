@@ -1,279 +1,601 @@
 {
   "bos_added": false,
-  "documents_evaluated": 1389,
-  "nll_merkle_root": "3f3afbd643b00492f23f4d57929ebcdd0d8bdc8191db880323793bdbf1ecf5a0",
+  "documents_evaluated": 1409,
+  "nll_merkle_root": "87dcbd17849b39a2de2782baeda9684015dcd9c6d7e907eee83bd318e31f8bc0",
+  "nll_sum_merkle_root": "f6ee8703e2f2933c7352736f5db27a7c78516595b9d7fb9da55171d47d925b99",
   "sample_proofs": [
     {
-      "nll_micro_nats": 4916276,
+      "nll_micro_nats": 8504211,
       "position": 0,
       "proof": {
         "index": 0,
         "siblings": [
           [
             "R",
-            "011d5fbc0784079a65cb95a834e2bf9010f9c5f69ec49f392dffad0df1256bfa"
+            "fe5881d20700f9cfed0b5867435b8b57d8fc5a9994e89d5d69d2049a7e4d826d"
           ],
           [
             "R",
-            "22d8bd743b135d7b1540d21f1f9c6fe83fce9a1944f72369e6da2b8722e37426"
+            "c999b54a3ce36a4caf2e3e0d2a854ee12b9810cdade27580806391ea4f71d8da"
           ],
           [
             "R",
-            "c4255aaded3d4ef43c8936475da618a2cbfd8082871ee11917d96a64ccb9b5b0"
+            "4dfb3c66d2c6164f73e30d183e3e56a20cb8a0e429e9efa9671d63d9310dc089"
           ],
           [
             "R",
-            "b6fdfe8d239d22aa6e05c974a186b08469884b081b49089456c419fb6878bf86"
+            "57d959d302847d06a801b7c00a90544cc974e9b4cf7c81aa3f6898638466dbe8"
           ],
           [
             "R",
-            "80f5bbc791f947d38a58aa7540f63e9696731a60f24f72f95ca12b0863c3b987"
+            "4acb23b497ea5d5b3bd90d17ce698fa84b32ba615f8c460552e4d2195675148e"
           ],
           [
             "R",
-            "3aea978b5f7c21d91d2be5c91239fe0b2671a4829c90d0bd5b9584f9689ffec6"
+            "270d530d7cbf7ee49f3f3fad62baf5c08e11db963d095d552d49e4993a1f033d"
           ],
           [
             "R",
-            "5cd28a7a55e5982c3e066ac2958579dba33d9d18c963ff675570bf09ead9c63c"
+            "cfda578d2d0471f7d57aca7dc80420a59cd4b04a511b8bbd385425371a530ca7"
           ],
           [
             "R",
-            "cb9317ee9a7df35ffff0daa2144f67976b5d71faff6393a2336827d13cf0d66d"
+            "b460f3cf734fedffc54ee62a63268afcad4ed3ea7654d4f24984beaa6bc389da"
           ],
           [
             "R",
-            "0916b3860d02199de295007439ac189f0a8b71e2ead6acbbef29385bf26101e4"
+            "861288d309266fa322a74b9cdd57bb0e1689e6f699a0b494db2e13361348daae"
           ],
           [
             "R",
-            "69b6fbd8a4321cf736210a5460761391633de6e150e1dd84b3602294382fdf8b"
+            "b888da15efd2578b1041f1212d918c0ce3e7fffba008cc2d1470b0bfe75a10ca"
           ],
           [
             "R",
-            "9ad37581a40022ea6fe5938f072b09903797da375d445aa222b86ea524b76235"
+            "eb16e6cd203bfca3d73551b002055961d216993c7997f15ad554e14753eaaab4"
           ],
           [
             "R",
-            "a5a341c931209525085dda9de61f607a91d9f1ba60faa5ce710b80814ef03c16"
+            "e88852453c7c4b6710ba04350d2a0a6641f23aa01e086f2be7e2d2e8a3f685c2"
           ],
           [
             "R",
-            "ee7b83a2fd86a7eca5cfd650615b068262e54fd186431c06c875729550bce2f4"
+            "50d14fae87bd433065781733896c53132ef3c7f818bf33fd0f3baf1fc1ea00fb"
           ],
           [
             "R",
-            "ac1a264ab277d232e49fbb34f91a39f7b33d95e2d30e9fad635610e91d5370ca"
+            "82031a4f2235cb65b1bebb7bdd713bb794fa2e90ecca126709cb6137224a982b"
           ],
           [
             "R",
-            "9f8c4c0782aede41605721948feae4706bbf03bb3f74b9100221653a1236c143"
+            "dd1fbeafbc196d65c5a7bf3e15293f59c2cf4dad1025e65f54bc243bd5c7eb4b"
           ],
           [
             "R",
-            "282bb7597ff035634bafef503d5494c9978d18a740cd66327434163747bef017"
+            "3b3f79ed7a281b28057f86c0cf5feafb716265a96a1e0e303f3303ab6a9f6e87"
           ],
           [
             "R",
-            "576cf2f6c1bc128aecf6e21443d5ef82fea8b913dfde796d621687f10ca5f9ab"
+            "758346a1f85f083c66163f052a6dfdda5f1499709acaada20566a3d2f5ecc5dc"
           ],
           [
             "R",
-            "e0ff5dd90fdf19a9f641cdffdbeba15847a7e5451cb3eb1f5d29aa397dfe6579"
+            "47c5d1fde48364fd5018ea5947c229bb55c1d98a0f509fe4990893bd8f4ab423"
           ],
           [
             "R",
-            "a36dec8ed191da5ea8d4c0aae6591f6a975bc289df549db2b58aacc547ec08b5"
+            "f28936ffd983f7a862aa840849fee55362511822172decacbf50ba7beacd3195"
           ],
           [
             "R",
-            "2517655d48e724e3816b8b2ea2907386880c1b9b0fce4f9bb32b443a949b6e6a"
+            "ff691163098032ce082a0b7110fc0804b76e54d2300cc3ce249b6b6dc18710c6"
           ]
         ],
-        "total_leaves": 986610
+        "total_leaves": 991817
       }
     },
     {
-      "nll_micro_nats": 1291739,
-      "position": 493305,
+      "nll_micro_nats": 5179479,
+      "position": 495908,
       "proof": {
-        "index": 493305,
+        "index": 495908,
         "siblings": [
           [
-            "L",
-            "2f2e2050580b1fde72fba45dde02f11ee1629060b9c60fb56dd203d13246315a"
+            "R",
+            "04986c11e5e2cd4635d24b9bc52c62ebd6758af4fd7599281503a56eac72aa52"
           ],
           [
             "R",
-            "430b9627d6d470e786811d1f5d11707e9b1bc0febebc7bbb8e845b22fc77c1ba"
+            "f200f53bee9d80c2c9a1353a4081f3ef4d56c514ec828c8c07e4dd72b90238c9"
+          ],
+          [
+            "L",
+            "f5b8207f7ef0275e65945a25bef7bc1297eea9f79af97fdcbcb866dd96a81735"
           ],
           [
             "R",
-            "e2ddd100d66425a4335e5e93d0e50f42c13f4aa77959be5614665b791e7b68fb"
-          ],
-          [
-            "L",
-            "65cc3969f6dc0dc566b9e69a8d013c1604214ff926934c91d5e3365bfaa7f47f"
-          ],
-          [
-            "L",
-            "1224d3bbc6f41e479ac26705c7f9e5e5e9a4c1567e48fa8a10aace9676cda06c"
-          ],
-          [
-            "L",
-            "52856057514fe17156bf77eba45ad624dabb30bddd6e67cf7febe316789afd89"
-          ],
-          [
-            "L",
-            "64649144e3dbca0b2120650acbce75544e7101ae1a4dee20ddda89866b6e919b"
-          ],
-          [
-            "L",
-            "dd6643be95a85d9b4766abb16d07d548ea7fcaab1fbd7b92f3bb57d38c06644a"
+            "9a83c1cd5457cc47ef309f1f876361f79cd183fb3eedb6002c128fdcbb300b7d"
           ],
           [
             "R",
-            "d3927888239c410abf4fe70b601d16346b4bccb9a738fe776487f738f36b5ab5"
+            "c7b923a723f42d3ff932390be2b06f0fb501d1c872464e984796466a7d946f9d"
           ],
           [
             "L",
-            "c62cfa86c7617ac8b7e2c50b44fe1e033f61d505901ec32a0226881884a2d43f"
-          ],
-          [
-            "L",
-            "a4cbc6bff27c955f62cbe91072341ffa21d86b92e370df4c6df403c85859a2ee"
+            "9a12d3b25e0d0df1c78f9399564613a7104253f1e20f4b22e457578104c27c89"
           ],
           [
             "R",
-            "18e8d8832fc0da6515496ae1d53d779aafe369122de9eda3b623f263954b9e6d"
+            "5a00ae8ee45faf64f2064113b5ffe32a5b6b071bb031990232ad620f141a8c12"
           ],
           [
             "R",
-            "95b2d529c09f11f2d89c943d7c38ef3ff2c95071895140e5b4123dc8f3d9da2f"
+            "ba99508ec7a7c9e14b9e54c328dc6e8ce5ae29bcd14a99a63fc3b1a0530aa186"
+          ],
+          [
+            "L",
+            "e711bbfb890deaf0bc6ba76a7cd900429a2eb94640832c4aa93722e1931e6bac"
           ],
           [
             "R",
-            "944e8880fc711b1e1a49c348a1606f309fbc638a6a1d095a303fe3fde631555c"
+            "a186e648b077018f7a6e1e62564f451dfba5a19e27fe3cd95fe87951938efbdb"
           ],
           [
             "R",
-            "b61b169dbe51e2f5537c6d925cf0dbaae8cca3070c10e51389ced41f96fb8db1"
-          ],
-          [
-            "L",
-            "92a79c8f7dca17568f2e30a763ec75d991398b2367302ec567db9f082bf1d7cf"
-          ],
-          [
-            "L",
-            "1cfdd739a421e5a45ca897aca731e746c917d73e7d7a99510c581f3480d18f5c"
-          ],
-          [
-            "L",
-            "250deca270a7d955a31644ce59e55fc21b1ff8e67644f544264ab03c5a602639"
-          ],
-          [
-            "L",
-            "22e083bf53ee9fcce72bef28b119e00729e8b0e1def58454efbf74b3e43e3f66"
+            "330f8e8e11b35f67b5c46ec26cc937110f17e9fe263622d61d8311ef4441f8ef"
           ],
           [
             "R",
-            "2517655d48e724e3816b8b2ea2907386880c1b9b0fce4f9bb32b443a949b6e6a"
+            "5865f49a925870c6c31d80d1145835136d1d9a734257bd3771fbc6761e1858d8"
+          ],
+          [
+            "L",
+            "134cb3e64a7371d1c734adc8aa09f2abe978c960620143212939173d3a1a946e"
+          ],
+          [
+            "R",
+            "5387dba80e6f5d88b87e0616af6c533af569dfc34f4ab8eb5bab09cd87a37d9f"
+          ],
+          [
+            "R",
+            "080669115525b208736d38b6cb59ed76a3167bd7d7aa73440228500e0843909b"
+          ],
+          [
+            "L",
+            "5f3196de03557ca170c64694e088f3ab45c47b7d0812b44f0fdf1bfafdba0ebd"
+          ],
+          [
+            "L",
+            "aad6628bd0004c8e97047d9d60085413939b7ae09899ffbc2a75b38747912daf"
+          ],
+          [
+            "L",
+            "a913789ad96381e4f23e669d12cd978c0164e36aa5abea990f40d0a763977484"
+          ],
+          [
+            "L",
+            "f21884eaa82d332cb445ecf3d8aacb47069f76e535e4d4e2c5ee2275b968d3c0"
+          ],
+          [
+            "R",
+            "ff691163098032ce082a0b7110fc0804b76e54d2300cc3ce249b6b6dc18710c6"
           ]
         ],
-        "total_leaves": 986610
+        "total_leaves": 991817
       }
     },
     {
-      "nll_micro_nats": 3470062,
-      "position": 986609,
+      "nll_micro_nats": 1308161,
+      "position": 991816,
       "proof": {
-        "index": 986609,
+        "index": 991816,
         "siblings": [
           [
-            "L",
-            "f7a3416b1510811d2eb32bad65f72c513c850918fafee4f7a1666a5465b0019e"
+            "R",
+            "e76140f4ad1cb7d3e6e68de04cb5080d21b9c55358ec1a4681d7a8faf4ef87c3"
           ],
           [
             "R",
-            "774290e394cb1a7059ee286ca564851f2ffde595a9f520bd99df6d54033f11a4"
+            "0731897cd0611874247a74403f71d5728bbcebc1fa2c48684881eae3238ace2d"
           ],
           [
             "R",
-            "8d8d0ffb77731fb6408329f443a3b2d344017860cc425f5ccf8760aea83d4a5d"
+            "61fd892e478205ceed8e119dad29a02904ca90859822bf89b1a80e731ea56ea2"
+          ],
+          [
+            "L",
+            "2fd5ff68619a455214a053eefdd22520ef4703c9379ea328c005d9877858b642"
           ],
           [
             "R",
-            "2a0dab08a8c9445fb232dfc59893844383c51577d1e0232431e4d1132fbd41e7"
-          ],
-          [
-            "L",
-            "bf6e5b631b67c1d761293dca7ed1f6416b25f474cc75bb1b9bced6306a2b7b33"
-          ],
-          [
-            "L",
-            "370e8b8b2cfc868c4b6aa00dad384bc4240a442a9909bd51c54327c9842d9ec7"
-          ],
-          [
-            "L",
-            "65de8bbae182304e74df6ad814658cd1c6b773a72a24772a64bee787e1042a3e"
-          ],
-          [
-            "L",
-            "6c2673e1c5b85fdd3deb5f9315a702127dd536e8a88c24469447f1cce6ecf635"
-          ],
-          [
-            "L",
-            "e01abd4b88b131805864e56866a89dfc45d7745ce362ccf0b31ee3f524cd8f05"
+            "99d7bb9e5b1a4e3aead5d8208df8339968f2dc99b8a441c09b855a59b454e6c9"
           ],
           [
             "R",
-            "543e40da833c8d04248e9c7a7193fb3f005b5c0a668ecc0eceb78c0d87075bea"
+            "dce15025c78a63c791bd6bc133dae56886f74f783c49d5c17e9bf89b7d38beec"
           ],
           [
             "L",
-            "16b3376cfb21d50b85fb21a1d0050799ab13d4196a472ee5e7bceab172d59693"
-          ],
-          [
-            "L",
-            "61c5a49c5b64705f257a4128d02fb3a97e85b776e9e269b6de1f38f6b8675c1e"
+            "02fbc373e72c33ecde43a14e756025ec62f8b75639409f5aa1cb972de6cf55b9"
           ],
           [
             "R",
-            "71bfe938ff297691ad1ef96a2a61bad686873ac4d46c38b7752e14fd38a05b18"
+            "875dcc92f0c816903ac00d3b216f16408c2e86ead46f91b7a77a35d26f8b4f24"
           ],
           [
             "R",
-            "fc02e3dc59eab34f05951b3ec2c2b2ba660924a7847bd51e098e6842aa5ddf43"
+            "dd0c38c575131964d58512ac1bd971c1dea4b5a4749e358e420a3aeeab5b5442"
+          ],
+          [
+            "L",
+            "67607e396d4c17a2d91abf3c1d3464e89d440834b9d239b473106c4f1047f63d"
           ],
           [
             "R",
-            "04eeac38d9687d06678aa283d32e37ed002e394f978bdf957ab432f2abb26c56"
+            "3b417bf835ca43a5c0b08d66dc6696ab8bf401ffbc1b4f9dd4654c080ef1d217"
           ],
           [
             "R",
-            "d19706e5756f536116a4d0080d0eb987ecf833ac5c63486514bc874f0298704b"
+            "2d195586dd44e7790370bf3168f8ebcfd866ad4d4247c14cdfc36ad1c0281f4e"
+          ],
+          [
+            "R",
+            "dd910da64e848ffbf3eb69e2ddf56fc916365d3b52cbee40ba05aaafb25566b1"
           ],
           [
             "L",
-            "ca2417bde5eb946778c1b9b16bc16be61a2936287f00724a6217b3e3ede26820"
+            "aa675f885f189eca8a80b0d402a8f3fcc22445aabc5cf58a1a2cbc1ccd0530e4"
+          ],
+          [
+            "R",
+            "03fdfe228463457647aac412c8f9904975ec37271ddc97d4341fe554875c0bf3"
+          ],
+          [
+            "R",
+            "fba069cd9fd1e7da3ab14eb24ea25655f77b0c44be70abeaf3a9f1048a37b4d3"
           ],
           [
             "L",
-            "d13f097caf59dc187a5273e7d104e65c9d3ed2f63d5998e89cd42e8adb4240c9"
+            "dca3623337bde32b5a1621936423a008f2a8892c9d83bca4081220022da46037"
           ],
           [
             "L",
-            "3ecbebc42177fbc3b7f2ca65aab692fbc76b07411359ca7adb69110dc9f3c46f"
+            "0a0d159281377281452630510addbbf9d284bc9833c2ec6b645425f922aedc85"
           ],
           [
             "L",
-            "c5c6db7fd2b8ee441526f7f2b9c65e71fd35773081724ccb78e5fea56450f3c5"
+            "e973469047e273320a639e3fb84b4a2eb4a7d8db35a27f0418f6347a5a4f8fa2"
+          ],
+          [
+            "L",
+            "31ef7cd48e13a46cb8dd99ccd826bd76f98049287d3f3fe8fd4fb1d70eb62e64"
           ]
         ],
-        "total_leaves": 986610
+        "total_leaves": 991817
       }
     }
   ],
-  "total_positions": 986610,
-  "windows_evaluated": 1491
+  "sample_sum_proofs": [
+    {
+      "nll_micro_nats": 8504211,
+      "position": 0,
+      "sum_proof": {
+        "index": 0,
+        "siblings": [
+          [
+            "R",
+            "299735b9fe36743a470ae48a1f3effca9f9230358078a0579c7464d0a95c9501",
+            7712844,
+            1
+          ],
+          [
+            "R",
+            "2123cdc9af584b221b91b1d05f34f515d6899f7c0b5d350e971836c05eacb7ca",
+            12867653,
+            2
+          ],
+          [
+            "R",
+            "dcec03dedf3079d5f03b3b22d033ccd70b78182128e9ab3fa6da59bb467bf4ed",
+            13951462,
+            4
+          ],
+          [
+            "R",
+            "0718042572b68e4d4b8e0cfee9185bad1d7263ce2e506eba2ac30a7555ff9974",
+            29800360,
+            8
+          ],
+          [
+            "R",
+            "805edce1c1380332a0f175807bfb3920ab6d8920d5d4ac96cbd48fe751f8bca2",
+            51688748,
+            16
+          ],
+          [
+            "R",
+            "b4bd672d2d6c6bd08d9d30a5ef7e30f73147434a304266c99429d050c08b38ed",
+            88633991,
+            32
+          ],
+          [
+            "R",
+            "668dd55e3d228eb7997249cbda2e0f912a64d2d041769d92eb934b7720e52d62",
+            167887939,
+            64
+          ],
+          [
+            "R",
+            "6985c7357b6ed8a35d6029a4fa7c25005a2b2cbe39288aac495f8e1767c8cace",
+            389877563,
+            128
+          ],
+          [
+            "R",
+            "8b4c7af1224eb862e17847914c4615e51233be0b8f96ee0f440112daf93db157",
+            768678582,
+            256
+          ],
+          [
+            "R",
+            "abeb16c13f3604ee5cf51f28b8128dec862a4b447a453d0e3c414cc941b51af2",
+            1532703526,
+            512
+          ],
+          [
+            "R",
+            "9ce57691ed68c1c942aa4bb9d6d9591c40eeaf12e492bca79dc3a1d4f5337c4d",
+            3039108187,
+            1024
+          ],
+          [
+            "R",
+            "5ed9619764fa2c823a90dadb8bdbc6c905facabca52f77024455d29f05400a0b",
+            6039218508,
+            2048
+          ],
+          [
+            "R",
+            "d437a3d42e3569bbdd84eeb50ebd746afba0a3381471e8056ef82a471c39901c",
+            11845037480,
+            4096
+          ],
+          [
+            "R",
+            "6edd788378c4fdabb2c38b046463775967f9fefa3fab2b766edd15c7816a4c1e",
+            18907674484,
+            8192
+          ],
+          [
+            "R",
+            "3a572604751e0825dee596edcc55a1eed040d430e623b01e2ebe582c381d334b",
+            34845263288,
+            16384
+          ],
+          [
+            "R",
+            "4fd6f9e8b1f3b88deda507367c5d57c18ebae82c563051cb2b8fc72266669b32",
+            81656663294,
+            32768
+          ],
+          [
+            "R",
+            "62b64814a5b4a5867915178ad35c1f7a5a533dfe620dff804a908a3edec4f4fa",
+            158181761951,
+            65536
+          ],
+          [
+            "R",
+            "e783ccb0dacabf794d50447a961c9d280ace3abdb6da94cda64ce037df80016b",
+            284944256534,
+            131072
+          ],
+          [
+            "R",
+            "aa72ecb47d85d3913fb6c08991f6d98ca42559f03b7b60ccae3bd9c3cfab6d41",
+            589520099218,
+            262144
+          ],
+          [
+            "R",
+            "453e4c88b488891a8b139b3ef02452022629f22ef9753995d8c5ff7052fa053f",
+            1020638244500,
+            467529
+          ]
+        ],
+        "total_leaves": 991817
+      }
+    },
+    {
+      "nll_micro_nats": 5179479,
+      "position": 495908,
+      "sum_proof": {
+        "index": 495908,
+        "siblings": [
+          [
+            "R",
+            "4717492b6fb1663b34c954e974982c8dff74001e88dae4b150538a26d24b29b7",
+            1565904,
+            1
+          ],
+          [
+            "R",
+            "b84e396ee68006448b397fa1b1252ce27a176f98dc4f9738bd49758589b092a3",
+            20546358,
+            2
+          ],
+          [
+            "L",
+            "ad439c4b64863608574c33dd21e0de8e9e280c601dc55635dee3dd071f409f62",
+            30678894,
+            4
+          ],
+          [
+            "R",
+            "55c9c45cb66ad435a17bd947315868f4cfb311dbf8c33a9bb81ce88a0ee33b69",
+            37561359,
+            8
+          ],
+          [
+            "R",
+            "869e884c357f1ef8b7ed4aabef3dd66f033c6aa883b129329d3f1b7c37c7bffc",
+            49173614,
+            16
+          ],
+          [
+            "L",
+            "1c7d4e3211876ca55d73145317c1171c2abef4361b88267bf0ea4b96244c94f4",
+            115135413,
+            32
+          ],
+          [
+            "R",
+            "b9c729d11a551d2f0344b300a738f6df6c6914a4fa3bfb12541b6141d2da7de6",
+            211818747,
+            64
+          ],
+          [
+            "R",
+            "f7613fcd2b9f36de30bab2308f541c4d56f2484e0c0e6384f353d84ef39e3079",
+            479218408,
+            128
+          ],
+          [
+            "L",
+            "f19aa3e79672991a41b70b8d44c9645943872944193e7f7780b997e8cdcf3d66",
+            948147582,
+            256
+          ],
+          [
+            "R",
+            "30d568d9f597aa87127199f5acf66c8810c8830dddfdf1c2771dc1a52a032d28",
+            1471823264,
+            512
+          ],
+          [
+            "R",
+            "8235fb158a7f630cfdfa5ee6672f1d1d35fc05354af3cd826444d8764f3c25f8",
+            2314703461,
+            1024
+          ],
+          [
+            "R",
+            "31b21b953d3c94177c0cee9a6df509c63fe96d45281e05060bbd548a43b1f04d",
+            5093700855,
+            2048
+          ],
+          [
+            "L",
+            "2362a59392d46506918dc25f7d5de5bb194db689454a6f137b0759f3dacf3bfc",
+            9743289750,
+            4096
+          ],
+          [
+            "R",
+            "543abb3aa8d60a375e9f9f53d11853b228f93cf51d7903e19d06dededef137b9",
+            14162936483,
+            8192
+          ],
+          [
+            "R",
+            "ef0d230ff340b7c05a2cf2197ab7bc3da6eaa731a070fd64fe785232a634a617",
+            38784099323,
+            16384
+          ],
+          [
+            "L",
+            "cc5befd4e042fa5bb2ba1605d3af248aa2bcbb47d321d1c70da36bb463be7e7b",
+            70387714910,
+            32768
+          ],
+          [
+            "L",
+            "0a1e8bf1836a4594fbc5dd4ba546d734c4d547af951bb06098c569efc71c17bc",
+            172241073720,
+            65536
+          ],
+          [
+            "L",
+            "f5d3d0471c77c7b5633661ab7a06d3919ebf78e369c264945a1c5297beb18240",
+            273421731694,
+            131072
+          ],
+          [
+            "L",
+            "b17773828f540905ad5ee55fa2959c7fe3ac412b501cefca10569a8e229b50cd",
+            602531290605,
+            262144
+          ],
+          [
+            "R",
+            "453e4c88b488891a8b139b3ef02452022629f22ef9753995d8c5ff7052fa053f",
+            1020638244500,
+            467529
+          ]
+        ],
+        "total_leaves": 991817
+      }
+    },
+    {
+      "nll_micro_nats": 1308161,
+      "position": 991816,
+      "sum_proof": {
+        "index": 991816,
+        "siblings": [
+          [
+            "L",
+            "85304b7acfe2ef788e5f14c10be7cd4b1a48b2c1020a02aa8d970744ba454663",
+            37469399,
+            8
+          ],
+          [
+            "L",
+            "5e1a4b6ce032b6a451ed322a7baf98cf98125c4eee33a1dd2951b6c521052e68",
+            257354087,
+            64
+          ],
+          [
+            "L",
+            "c44121fc33b01cadca955f8629af5f9b4b53891a290559bd3c51aea67ad1c4eb",
+            1827559959,
+            512
+          ],
+          [
+            "L",
+            "6f820b25e9db7d155a18a66227fc857a4a4372294fe35d8aa9ce206f01a62d2f",
+            18365997689,
+            8192
+          ],
+          [
+            "L",
+            "b9a8b45805d35ef482a3df1b9b5d51b1d3babc0ac30cfa60b07c1d5b55b9c71a",
+            143821964310,
+            65536
+          ],
+          [
+            "L",
+            "c34716ef138e8412ea9c0463fd9d1ff165b68ef7f15587fffd1cfe217ca4b61c",
+            301008672027,
+            131072
+          ],
+          [
+            "L",
+            "a9d034d954930693a4245d46e5e87e36adad8665b5ad2601657595d1391773ed",
+            555317918868,
+            262144
+          ],
+          [
+            "L",
+            "bc0a5f227ac6b226ac162d9c2acc513e09d3042611ce7dcca3d4b14fd5d03028",
+            1192051389823,
+            524288
+          ]
+        ],
+        "total_leaves": 991817
+      }
+    }
+  ],
+  "total_nll_micro_nats": 2212689634323,
+  "total_positions": 991817,
+  "windows_evaluated": 1512
 }

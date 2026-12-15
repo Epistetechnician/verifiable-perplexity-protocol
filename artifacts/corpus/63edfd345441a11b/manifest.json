@@ -1,0 +1,11 @@
+{
+  "byte_count": 4809616,
+  "contamination_note": "Common Crawl snapshots may re-crawl evergreen web pages that existed prior to the crawl freeze date; temporal separation is strong for new content published after model training cutoffs but does not guarantee zero overlap with older unchanged pages.",
+  "dataset": "HuggingFaceFW/fineweb",
+  "dataset_config": "CC-MAIN-2025-26",
+  "dataset_revision": "9bb295ddab0e05d785b879661af7260fed5140fc",
+  "document_count": 1413,
+  "merkle_root": "63edfd345441a11b786f590402dae49c11eab37ab7db7a66a30e50a0cf0e0d42",
+  "scoring_spec_hash": "125351956b0193960e89581fdad89b8bd9340b80aec4c3f373692e74cb822232",
+  "snapshot_date": "2025-06-23"
+}

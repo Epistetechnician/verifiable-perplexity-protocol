@@ -12,24 +12,31 @@ from .challenge import (
     DrandFetchError,
     OrderingViolationError,
     execute_challenge,
+    execute_spot_check,
     fetch_drand_round,
     wait_for_drand_round,
 )
 from .corpus import DEFAULT_DATASET, DEFAULT_TARGET_NON_WS_CHARS, build_hf_corpus_snapshot
+from .eprocess import DEFAULT_ALPHA_PPM, DEFAULT_HW_TOLERANCE_MICRO_NATS
+from .fraud_demo import run_fraud_demo
 from .harness import evaluate_model_on_corpus, model_slug
-from .merkle import MerkleProof, MerkleTree, encode_u64_le
-from .receipts import verify_receipt
+from .merkle import MerkleProof, MerkleSumProof, MerkleSumTree, MerkleTree, encode_u64_le
+from .receipts import RECEIPT_FORMAT_V02, verify_receipt
+from .scoring import ScoringSpec, ScoringSpecV02
 
 VPP_ROOT = Path(__file__).resolve().parent.parent
 
 
 def cmd_build_corpus(args: argparse.Namespace) -> int:
     out_base = Path(args.output_dir)
+    spec = ScoringSpecV02(dtype=args.dtype) if args.v02 else ScoringSpec()
     commitment, snap_dir = build_hf_corpus_snapshot(
         out_base,
         dataset=args.dataset,
         dataset_config=args.config,
         target_non_ws_chars=args.target_chars,
+        scoring_spec=spec,
+        num_canaries=int(args.canaries),
     )
     print(f"Corpus snapshot written to: {snap_dir}")
     print(json.dumps(commitment.to_dict(), indent=2, sort_keys=True))
@@ -38,12 +45,14 @@ def cmd_build_corpus(args: argparse.Namespace) -> int:
 
 def cmd_eval(args: argparse.Namespace) -> int:
     run_dir = Path(args.output_dir) / model_slug(args.model)
+    spec = ScoringSpecV02(dtype=args.dtype) if args.v02 else ScoringSpec()
     result = evaluate_model_on_corpus(
         args.model,
         Path(args.corpus_dir),
         output_dir=run_dir,
         key_path=Path(args.key_path),
         chain_head_path=Path(args.chain_head) if args.chain_head else None,
+        spec=spec,
         hardware=args.hardware,
         device=args.device,
         batch_size=args.batch_size,
@@ -52,7 +61,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
     )
     r = result.receipt
     print(f"Receipt saved to: {run_dir / 'receipt.json'}")
-    print(f"Digest: {result.receipt_digest}")
+    print(f"Format: {r.receipt_format} | Digest: {result.receipt_digest}")
     print(f"Model: {r.model} ({r.model_revision[:12]})")
     print(f"Positions: {r.total_positions:,} | Bytes: {r.total_utf8_bytes:,}")
     print(f"Bits/byte: {r.bits_per_byte_micro / 1e6:.6f} | Mean NLL/tok: {r.mean_nll_per_token_micro_nats / 1e6:.6f} nats")
@@ -66,7 +75,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
     if not ok:
         print(f"FAIL: {msg}", file=sys.stderr)
         return 1
-    print(f"OK: receipt signature and commitments verified (digest={msg})")
+    print(f"OK: receipt signature, aggregate math, and commitments verified (digest={msg})")
 
     proofs_path = receipt_path.parent / "nll_proofs.json"
     if proofs_path.exists():
@@ -79,7 +88,99 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 print(f"FAIL: Merkle proof failed for position {entry['position']}", file=sys.stderr)
                 return 1
         print(f"OK: {len(proofs_data.get('sample_proofs', []))} sample NLL Merkle inclusion proofs verified")
+
+        if receipt_dict.get("receipt_format") == RECEIPT_FORMAT_V02:
+            sum_root = receipt_dict["nll_sum_merkle_root"]
+            total_sum = int(receipt_dict["total_nll_micro_nats"])
+            total_pos = int(receipt_dict["total_positions"])
+            sum_entries = proofs_data.get("sample_sum_proofs", [])
+            for entry in sum_entries:
+                val = int(entry["nll_micro_nats"])
+                sproof = MerkleSumProof.from_dict(entry["sum_proof"])
+                if not MerkleSumTree.verify_proof(val, sproof, sum_root, total_sum, total_pos):
+                    print(f"FAIL: MerkleSumTree proof failed for position {entry['position']}", file=sys.stderr)
+                    return 1
+            if sum_entries:
+                print(f"OK: {len(sum_entries)} MerkleSumTree global-sum proofs verified")
     return 0
+
+
+def cmd_spot_check(args: argparse.Namespace) -> int:
+    receipt_path = Path(args.receipt)
+    corpus_dir = Path(args.corpus_dir)
+    leaves_path = Path(args.leaves)
+
+    try:
+        if args.fetch:
+            if args.round is not None:
+                target_round = int(args.round)
+            else:
+                latest = fetch_drand_round(None)
+                target_round = latest.round + max(1, int(args.lead_rounds))
+                print(f"Latest drand round is {latest.round}; waiting for future round {target_round}...", flush=True)
+            beacon = wait_for_drand_round(target_round, max_wait_seconds=float(args.max_wait))
+        else:
+            if args.round is None:
+                print("FAIL: --round is required unless --fetch is specified", file=sys.stderr)
+                return 2
+            beacon = fetch_drand_round(int(args.round))
+
+        receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
+        slug = model_slug(receipt_dict["model"])
+        out_path = (
+            Path(args.output)
+            if args.output
+            else VPP_ROOT / "artifacts" / "challenges" / f"{slug}_spotcheck_round_{beacon.round}.json"
+        )
+
+        sc_receipt, digest = execute_spot_check(
+            receipt_path,
+            corpus_dir,
+            leaves_path,
+            beacon,
+            key_path=Path(args.key_path),
+            chain_head_path=Path(args.chain_head) if args.chain_head else None,
+            output_path=out_path,
+            num_challenges=int(args.num_challenges),
+            device=args.device,
+            alpha_ppm=int(args.alpha_ppm),
+            hw_tolerance_micro_nats=int(args.hw_tolerance_micro_nats),
+        )
+    except (DrandFetchError, OrderingViolationError, ValueError, FileNotFoundError) as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+
+    ep = sc_receipt["eprocess_transcript"]
+    status = "PASS" if sc_receipt["overall_pass"] else "FAIL"
+    print(f"Spot-Check {status}: round={beacon.round} ({beacon.timestamp_iso})")
+    print(
+        f"Windows re-executed: {sc_receipt['windows_reexecuted']}/{sc_receipt['total_windows']} "
+        f"({sc_receipt['speedup_factor_x100'] / 100:.2f}x sublinear speedup)"
+    )
+    print(
+        f"E-process verdict: {ep['verdict']} | max_ln(E)={ep['max_log_e_micro']/1e6:.3f} "
+        f"(threshold={ep['threshold_log_e_micro']/1e6:.3f}) | mean_diff={ep['mean_diff_micro_nats']/1e6:+.6f} nats"
+    )
+    print(f"SpotCheckReceipt saved to: {out_path} (digest={digest})")
+    return 0 if sc_receipt["overall_pass"] else 1
+
+
+def cmd_demo_fraud(_args: argparse.Namespace) -> int:
+    results = run_fraud_demo()
+    all_caught = True
+    print("VPP v0.2 Adversarial Fraud Detection Suite")
+    print("=" * 64)
+    for r in results:
+        tag = "CAUGHT" if r.caught else "MISSED"
+        if not r.caught:
+            all_caught = False
+        print(f"[{tag}] {r.name}")
+        print(f"  Attack : {r.attack_description}")
+        print(f"  Defense: {r.defense_layer}")
+        print(f"  Proof  : {r.evidence}")
+    print("=" * 64)
+    print(f"Summary: {sum(1 for r in results if r.caught)}/{len(results)} attacks caught.")
+    return 0 if all_caught else 1
 
 
 def cmd_challenge(args: argparse.Namespace) -> int:
@@ -144,6 +245,9 @@ def main(argv: list[str] | None = None) -> int:
     p_corp.add_argument("--config", default=None, help="CC-MAIN-* config (default: newest)")
     p_corp.add_argument("--target-chars", type=int, default=DEFAULT_TARGET_NON_WS_CHARS)
     p_corp.add_argument("--output-dir", default=str(VPP_ROOT / "artifacts" / "corpus"))
+    p_corp.add_argument("--v02", action="store_true", help="Commit corpus with ScoringSpecV02")
+    p_corp.add_argument("--dtype", default="bfloat16", help="Pinned dtype for --v02 (default: bfloat16)")
+    p_corp.add_argument("--canaries", type=int, default=0, help="Number of planted synthetic canaries")
     p_corp.set_defaults(func=cmd_build_corpus)
 
     p_eval = sub.add_parser("eval", help="Evaluate an open-weight model on a committed corpus")
@@ -156,6 +260,8 @@ def main(argv: list[str] | None = None) -> int:
     p_eval.add_argument("--device", default=None)
     p_eval.add_argument("--batch-size", type=int, default=4)
     p_eval.add_argument("--max-positions", type=int, default=None)
+    p_eval.add_argument("--v02", action="store_true", help="Run with ScoringSpecV02 + MerkleSumTree")
+    p_eval.add_argument("--dtype", default="bfloat16", help="Pinned dtype for --v02 (default: bfloat16)")
     p_eval.add_argument(
         "--dump-leaves",
         action="store_true",
@@ -196,6 +302,32 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_ch.add_argument("--output", default=None, help="Output path for ChallengeReceipt JSON")
     p_ch.set_defaults(func=cmd_challenge)
+
+    p_sc = sub.add_parser(
+        "spot-check",
+        help="Sublinear O(k) drand-challenged window re-execution + anytime-valid e-process audit",
+    )
+    p_sc.add_argument("--receipt", required=True, help="Path to target receipt.json")
+    p_sc.add_argument("--corpus-dir", required=True, help="Path to committed corpus snapshot directory")
+    p_sc.add_argument("--leaves", required=True, help="Path to nll_leaves.bin.zst (or .gz)")
+    p_sc.add_argument("--round", type=int, default=None, help="drand round number")
+    p_sc.add_argument("--fetch", action="store_true", help="Pick a future drand round and poll")
+    p_sc.add_argument("--lead-rounds", type=int, default=2)
+    p_sc.add_argument("--max-wait", type=float, default=600.0)
+    p_sc.add_argument("--num-challenges", type=int, default=DEFAULT_NUM_CHALLENGES)
+    p_sc.add_argument("--device", default=None)
+    p_sc.add_argument("--alpha-ppm", type=int, default=DEFAULT_ALPHA_PPM)
+    p_sc.add_argument("--hw-tolerance-micro-nats", type=int, default=DEFAULT_HW_TOLERANCE_MICRO_NATS)
+    p_sc.add_argument("--key-path", default=str(VPP_ROOT / "keys" / "vpp_dev_ed25519.pem"))
+    p_sc.add_argument("--chain-head", default=str(VPP_ROOT / "artifacts" / "challenges" / "chain_head.txt"))
+    p_sc.add_argument("--output", default=None)
+    p_sc.set_defaults(func=cmd_spot_check)
+
+    p_fd = sub.add_parser(
+        "demo-fraud",
+        help="Run the 5-attack adversarial fraud detection demonstration",
+    )
+    p_fd.set_defaults(func=cmd_demo_fraud)
 
     args = parser.parse_args(argv)
     return args.func(args)

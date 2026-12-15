@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VPP — Verifiable Perplexity Protocol · Leaderboard & In-Browser Verifier</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #121722; --border: #232b3b; --text: #e6edf3;
+    --muted: #8b949e; --accent: #58a6ff; --ok: #3fb950; --bad: #f85149; --warn: #d29922;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.5; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+  header { border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 24px; }
+  h1 { margin: 0 0 6px; font-size: 1.75rem; letter-spacing: -0.02em; }
+  h2 { font-size: 1.15rem; margin: 28px 0 12px; }
+  .sub { color: var(--muted); font-size: 0.95rem; margin: 0; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .pill { font-family: var(--mono); font-size: 0.75rem; padding: 3px 9px; border-radius: 999px;
+          border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
+  .pill.accent { border-color: #1f6feb; color: var(--accent); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(88, 166, 255, 0.05); }
+  .mono { font-family: var(--mono); font-size: 0.84rem; }
+  .bpb { font-family: var(--mono); font-weight: 700; color: var(--accent); font-size: 0.96rem; }
+  .badge { display: inline-block; font-family: var(--mono); font-size: 0.72rem; padding: 2px 7px; border-radius: 6px; font-weight: 600; }
+  .badge.ok { background: rgba(63,185,80,0.14); color: var(--ok); border: 1px solid rgba(63,185,80,0.35); }
+  .badge.bad { background: rgba(248,81,73,0.14); color: var(--bad); border: 1px solid rgba(248,81,73,0.35); }
+  .badge.warn { background: rgba(210,153,34,0.14); color: var(--warn); border: 1px solid rgba(210,153,34,0.35); }
+  button { background: #1f6feb; color: #fff; border: none; border-radius: 6px; padding: 7px 12px;
+           font-size: 0.84rem; font-weight: 600; cursor: pointer; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  button:hover { filter: brightness(1.1); }
+  textarea { width: 100%; min-height: 210px; background: #090c12; color: var(--text); border: 1px solid var(--border);
+             border-radius: 8px; padding: 12px; font-family: var(--mono); font-size: 0.78rem; resize: vertical; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0 12px; }
+  .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-top: 12px; }
+  .check { background: #0d1119; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .check .label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .check .val { margin-top: 4px; font-family: var(--mono); font-size: 0.82rem; word-break: break-all; }
+  .footer { margin-top: 32px; color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--border); padding-top: 14px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Verifiable Perplexity Protocol (VPP v0.2)</h1>
+    <p class="sub">Cryptographically signed, Merkle-Sum-Tree committed, spot-checkable pretraining cross-entropy — verified client-side via WebCrypto Ed25519.</p>
+    <div class="pills">
+      <span class="pill accent">Claim Ceiling: MachineAttested-T1-OpenWeight</span>
+      <span class="pill">Merkle Sum Tree (BLAKE3)</span>
+      <span class="pill">Anytime-Valid E-Process</span>
+      <span class="pill">drand Quicknet Spot-Checks</span>
+      <span class="pill">Zero-Trust Browser Verifier</span>
+    </div>
+  </header>
+
+  <h2>1. T1 Open-Weight Leaderboard</h2>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+      <span class="sub" id="lb-status">Loading receipts from <code>../artifacts/leaderboard.json</code>…</span>
+      <button class="secondary" id="verify-all-btn">Verify All Receipts in Browser</button>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Model</th><th>Bits-per-Byte</th><th>Mean NLL (nats/tok)</th>
+            <th>Format</th><th>Positions</th><th>Browser Verify</th><th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="lb-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>2. Live In-Browser Receipt Verifier (WebCrypto Ed25519 + Exact Aggregate Math)</h2>
+  <div class="card">
+    <p class="sub" style="margin-bottom:10px;">
+      Paste any <code>vpp-receipt-0.1</code> or <code>vpp-receipt-0.2</code> JSON (or click <em>Inspect</em> above, or drop a file).
+      Try editing <code>bits_per_byte_micro</code> or <code>total_nll_micro_nats</code> below to watch both exact integer math and Ed25519 signature verification reject the lie.
+    </p>
+    <textarea id="receipt-input" placeholder="Paste VPPReceipt JSON here..."></textarea>
+    <div class="controls">
+      <button id="verify-btn">Verify Receipt</button>
+      <button class="secondary" id="tamper-btn">Simulate Aggregate Lie (-10% BPB)</button>
+      <input type="file" id="file-input" accept=".json,application/json" style="color:var(--muted);font-size:0.82rem;" />
+    </div>
+    <div id="verify-summary"></div>
+    <div class="checks" id="verify-checks"></div>
+  </div>
+
+  <div class="footer">
+    VPP v0.2 Reference Implementation · Open-source Apache-2.0 ·
+    <code>python -m vpp verify &lt;receipt.json&gt;</code> ·
+    <code>python -m vpp spot-check --receipt ... --corpus-dir ... --leaves ... --fetch</code> ·
+    <code>python -m vpp demo-fraud</code>
+  </div>
+</main>
+
+<script>
+const LN2 = Math.LN2;
+let loadedModels = [];
+
+function canonicalize(value) {
+  if (value === null || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isInteger(value)) throw new Error("Non-integer float forbidden in canonical VPP JSON");
+    return String(value);
+  }
+  if (typeof value === "string") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalize).join(",") + "]";
+  if (typeof value === "object") {
+    const keys = Object.keys(value).sort();
+    return "{" + keys.map(k => JSON.stringify(k) + ":" + canonicalize(value[k])).join(",") + "}";
+  }
+  throw new Error("Unsupported type");
+}
+
+function hexToBytes(hex) {
+  if (typeof hex !== "string" || hex.length % 2 !== 0) throw new Error("Invalid hex");
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+async function verifyEd25519(pubkeyHex, sigHex, payloadBytes) {
+  if (!window.crypto || !crypto.subtle) return { ok: false, msg: "WebCrypto unavailable (use HTTPS or localhost)" };
+  try {
+    const key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, false, ["verify"]);
+    const ok = await crypto.subtle.verify("Ed25519", key, hexToBytes(sigHex), payloadBytes);
+    return { ok, msg: ok ? "Ed25519 signature VALID" : "Ed25519 signature INVALID" };
+  } catch (e) {
+    return { ok: false, msg: "Ed25519 verify error: " + e.message };
+  }
+}
+
+function verifyAggregateMath(r) {
+  const totalNll = r.total_nll_micro_nats;
+  const totalPos = r.total_positions;
+  const totalBytes = r.total_utf8_bytes;
+  if (!(Number.isInteger(totalPos) && totalPos > 0)) return { ok: false, msg: "Invalid total_positions" };
+  if (!(Number.isInteger(totalBytes) && totalBytes > 0)) return { ok: false, msg: "Invalid total_utf8_bytes" };
+  if (!(Number.isInteger(totalNll) && totalNll >= 0)) return { ok: false, msg: "Invalid total_nll_micro_nats" };
+
+  // Python round() uses round-half-to-even; check exact integer within +/- 1 ULP for JS IEEE-754 safety
+  const expMean = Math.round(totalNll / totalPos);
+  const expBpb = Math.round(totalNll / (totalBytes * LN2));
+  if (Math.abs(r.mean_nll_per_token_micro_nats - expMean) > 1) {
+    return { ok: false, msg: `mean_nll mismatch: claimed=${r.mean_nll_per_token_micro_nats}, expected=${expMean}` };
+  }
+  if (Math.abs(r.bits_per_byte_micro - expBpb) > 1) {
+    return { ok: false, msg: `bits_per_byte_micro mismatch: claimed=${r.bits_per_byte_micro}, expected=${expBpb}` };
+  }
+  return { ok: true, msg: `EXACT (${(r.bits_per_byte_micro / 1e6).toFixed(4)} BPB, ${(r.mean_nll_per_token_micro_nats / 1e6).toFixed(4)} nats/tok)` };
+}
+
+async function verifyReceiptFull(r) {
+  const checks = [];
+  const fmtOk = r.receipt_format === "vpp-receipt-0.1" || r.receipt_format === "vpp-receipt-0.2";
+  checks.push({ label: "Receipt Format", ok: fmtOk, msg: r.receipt_format || "missing" });
+
+  const corpusOk = r.corpus_commitment && r.corpus_commitment.merkle_root === r.corpus_merkle_root;
+  checks.push({ label: "Corpus Root Binding", ok: !!corpusOk, msg: corpusOk ? r.corpus_merkle_root.slice(0, 16) + "…" : "Mismatch" });
+
+  const mathRes = verifyAggregateMath(r);
+  checks.push({ label: "Aggregate Fixed-Point Math", ok: mathRes.ok, msg: mathRes.msg });
+
+  const unsigned = Object.assign({}, r);
+  delete unsigned.signature;
+  let sigRes;
+  try {
+    const canonBytes = new TextEncoder().encode(canonicalize(unsigned));
+    sigRes = await verifyEd25519(r.pubkey_hex, r.signature, canonBytes);
+  } catch (e) {
+    sigRes = { ok: false, msg: e.message };
+  }
+  checks.push({ label: "WebCrypto Ed25519 Signature", ok: sigRes.ok, msg: sigRes.msg });
+
+  if (r.nll_sum_merkle_root) {
+    checks.push({ label: "Merkle Sum Tree Root (v0.2)", ok: /^[0-9a-f]{64}$/.test(r.nll_sum_merkle_root), msg: r.nll_sum_merkle_root.slice(0, 16) + "…" });
+  }
+  if (r.canary_audit) {
+    const clean = r.canary_audit.status === "CLEAN";
+    const cbpb = (r.canary_audit.canary_bits_per_byte_micro ?? r.canary_audit.canary_bpb_micro ?? 0) / 1e6;
+    checks.push({ label: "Canary Contamination Audit", ok: clean, msg: `${r.canary_audit.status} (${cbpb.toFixed(3)} BPB)` });
+  }
+  const allOk = checks.every(c => c.ok);
+  return { allOk, checks };
+}
+
+function renderChecks(res) {
+  const sum = document.getElementById("verify-summary");
+  sum.innerHTML = res.allOk
+    ? '<span class="badge ok">VERIFIED — SIGNATURE + EXACT MATH + COMMITMENTS VALID</span>'
+    : '<span class="badge bad">REJECTED — RECEIPT FAILED VERIFICATION</span>';
+  const box = document.getElementById("verify-checks");
+  box.innerHTML = res.checks.map(c => `
+    <div class="check">
+      <div class="label">${c.label}</div>
+      <div class="val"><span class="badge ${c.ok ? "ok" : "bad"}">${c.ok ? "PASS" : "FAIL"}</span> ${c.msg}</div>
+    </div>
+  `).join("");
+}
+
+async function runInputVerify() {
+  try {
+    const r = JSON.parse(document.getElementById("receipt-input").value);
+    renderChecks(await verifyReceiptFull(r));
+  } catch (e) {
+    document.getElementById("verify-summary").innerHTML = `<span class="badge bad">JSON Parse Error: ${e.message}</span>`;
+    document.getElementById("verify-checks").innerHTML = "";
+  }
+}
+
+async function loadLeaderboard() {
+  const status = document.getElementById("lb-status");
+  const tbody = document.getElementById("lb-body");
+  try {
+    let resp = await fetch("../artifacts/leaderboard.json");
+    if (!resp.ok) resp = await fetch("https://raw.githubusercontent.com/Epistetechnician/verifiable-perplexity-protocol/main/artifacts/leaderboard.json");
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    loadedModels = (data.models || []).slice().sort((a, b) => a.bits_per_byte_micro - b.bits_per_byte_micro);
+    status.innerHTML = `Loaded <strong>${loadedModels.length}</strong> signed receipts · Corpus <code>${(loadedModels[0]?.corpus_merkle_root || "").slice(0, 16)}…</code>`;
+    tbody.innerHTML = loadedModels.map((m, idx) => `
+      <tr>
+        <td class="mono">${idx + 1}</td>
+        <td class="mono">${m.model}</td>
+        <td class="bpb">${(m.bits_per_byte_micro / 1e6).toFixed(4)}</td>
+        <td class="mono">${(m.mean_nll_per_token_micro_nats / 1e6).toFixed(4)}</td>
+        <td><span class="pill">${m.receipt_format}</span></td>
+        <td class="mono">${m.total_positions.toLocaleString()}</td>
+        <td id="vstatus-${idx}"><span class="badge warn">PENDING</span></td>
+        <td><button class="secondary" onclick="inspectModel(${idx})">Inspect</button></td>
+      </tr>
+    `).join("");
+    if (loadedModels.length > 0) inspectModel(0);
+    await verifyAll();
+  } catch (e) {
+    status.innerHTML = `Could not auto-fetch <code>../artifacts/leaderboard.json</code> (${e.message}). Serve via <code>python -m http.server</code> or paste any receipt JSON below.`;
+  }
+}
+
+window.inspectModel = function(idx) {
+  document.getElementById("receipt-input").value = JSON.stringify(loadedModels[idx], null, 2);
+  runInputVerify();
+};
+
+async function verifyAll() {
+  for (let i = 0; i < loadedModels.length; i++) {
+    const res = await verifyReceiptFull(loadedModels[i]);
+    const el = document.getElementById(`vstatus-${i}`);
+    if (el) el.innerHTML = res.allOk ? '<span class="badge ok">VERIFIED</span>' : '<span class="badge bad">FAILED</span>';
+  }
+}
+
+document.getElementById("verify-btn").addEventListener("click", runInputVerify);
+document.getElementById("verify-all-btn").addEventListener("click", verifyAll);
+document.getElementById("tamper-btn").addEventListener("click", () => {
+  try {
+    const r = JSON.parse(document.getElementById("receipt-input").value);
+    r.bits_per_byte_micro = Math.round(r.bits_per_byte_micro * 0.9);
+    document.getElementById("receipt-input").value = JSON.stringify(r, null, 2);
+    runInputVerify();
+  } catch (e) {}
+});
+document.getElementById("file-input").addEventListener("change", async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  document.getElementById("receipt-input").value = await f.text();
+  runInputVerify();
+});
+
+loadLeaderboard();
+</script>
+</body>
+</html>

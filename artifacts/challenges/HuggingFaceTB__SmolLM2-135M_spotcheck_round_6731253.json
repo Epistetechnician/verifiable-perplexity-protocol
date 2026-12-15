@@ -1,0 +1,326 @@
+{
+  "claim_ceiling": "MachineAttested-T1-OpenWeight",
+  "derived_positions": [
+    836810,
+    567789,
+    637741,
+    724089,
+    951245,
+    406270,
+    980271,
+    744848,
+    68988,
+    840091,
+    375372,
+    102227,
+    955557,
+    962838,
+    159726,
+    720289,
+    173063,
+    742336,
+    519051,
+    982884,
+    617605,
+    35708,
+    270195,
+    672944,
+    756723,
+    565514,
+    716481,
+    171619,
+    784384,
+    329725,
+    402201,
+    422873
+  ],
+  "drand_randomness": "25021adab11cecbed478fe36336ecf9dcecf458a3bea132f9080371b2daf6cee",
+  "drand_round": 6731253,
+  "drand_timestamp": "2026-12-15T21:03:30Z",
+  "eprocess_transcript": {
+    "alpha_ppm": 1000,
+    "final_log_e_micro": -70224,
+    "hw_tolerance_micro_nats": 5000,
+    "max_abs_diff_micro_nats": 120703,
+    "max_log_e_micro": 0,
+    "mean_diff_micro_nats": -5421,
+    "mode": "spot-check-diff",
+    "samples_evaluated": 32,
+    "scale_micro_nats": 100000,
+    "threshold_log_e_micro": 6907755,
+    "verdict": "CONSISTENT"
+  },
+  "num_challenges": 32,
+  "overall_pass": true,
+  "position_results": [
+    {
+      "committed_nll_micro_nats": 202104,
+      "diff_micro_nats": 130,
+      "position": 836810,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 202234,
+      "window_index": 1227
+    },
+    {
+      "committed_nll_micro_nats": 1513791,
+      "diff_micro_nats": -45219,
+      "position": 567789,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 1468572,
+      "window_index": 843
+    },
+    {
+      "committed_nll_micro_nats": 5719049,
+      "diff_micro_nats": 74770,
+      "position": 637741,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 5793819,
+      "window_index": 920
+    },
+    {
+      "committed_nll_micro_nats": 39573,
+      "diff_micro_nats": -763,
+      "position": 724089,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 38810,
+      "window_index": 1060
+    },
+    {
+      "committed_nll_micro_nats": 2483655,
+      "diff_micro_nats": -19933,
+      "position": 951245,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 2463722,
+      "window_index": 1379
+    },
+    {
+      "committed_nll_micro_nats": 1089764,
+      "diff_micro_nats": -16553,
+      "position": 406270,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 1073211,
+      "window_index": 599
+    },
+    {
+      "committed_nll_micro_nats": 10418665,
+      "diff_micro_nats": 32820,
+      "position": 980271,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 10451485,
+      "window_index": 1425
+    },
+    {
+      "committed_nll_micro_nats": 3095800,
+      "diff_micro_nats": -35494,
+      "position": 744848,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 3060306,
+      "window_index": 1085
+    },
+    {
+      "committed_nll_micro_nats": 3469786,
+      "diff_micro_nats": -35751,
+      "position": 68988,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 3434035,
+      "window_index": 107
+    },
+    {
+      "committed_nll_micro_nats": 2172361,
+      "diff_micro_nats": -66946,
+      "position": 840091,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 2105415,
+      "window_index": 1230
+    },
+    {
+      "committed_nll_micro_nats": 3269924,
+      "diff_micro_nats": 4778,
+      "position": 375372,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 3274702,
+      "window_index": 560
+    },
+    {
+      "committed_nll_micro_nats": 3167597,
+      "diff_micro_nats": -84389,
+      "position": 102227,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 3083208,
+      "window_index": 165
+    },
+    {
+      "committed_nll_micro_nats": 247821,
+      "diff_micro_nats": -26056,
+      "position": 955557,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 221765,
+      "window_index": 1384
+    },
+    {
+      "committed_nll_micro_nats": 1414701,
+      "diff_micro_nats": 54056,
+      "position": 962838,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 1468757,
+      "window_index": 1401
+    },
+    {
+      "committed_nll_micro_nats": 4629681,
+      "diff_micro_nats": -120703,
+      "position": 159726,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 4508978,
+      "window_index": 253
+    },
+    {
+      "committed_nll_micro_nats": 200877,
+      "diff_micro_nats": 9381,
+      "position": 720289,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 210258,
+      "window_index": 1053
+    },
+    {
+      "committed_nll_micro_nats": 670418,
+      "diff_micro_nats": 46200,
+      "position": 173063,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 716618,
+      "window_index": 270
+    },
+    {
+      "committed_nll_micro_nats": 7423966,
+      "diff_micro_nats": -19403,
+      "position": 742336,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 7404563,
+      "window_index": 1079
+    },
+    {
+      "committed_nll_micro_nats": 8853027,
+      "diff_micro_nats": 44920,
+      "position": 519051,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 8897947,
+      "window_index": 763
+    },
+    {
+      "committed_nll_micro_nats": 2243995,
+      "diff_micro_nats": -12133,
+      "position": 982884,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 2231862,
+      "window_index": 1428
+    },
+    {
+      "committed_nll_micro_nats": 5157105,
+      "diff_micro_nats": 31476,
+      "position": 617605,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 5188581,
+      "window_index": 901
+    },
+    {
+      "committed_nll_micro_nats": 6071185,
+      "diff_micro_nats": -17885,
+      "position": 35708,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 6053300,
+      "window_index": 57
+    },
+    {
+      "committed_nll_micro_nats": 2140939,
+      "diff_micro_nats": 12875,
+      "position": 270195,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 2153814,
+      "window_index": 404
+    },
+    {
+      "committed_nll_micro_nats": 515787,
+      "diff_micro_nats": 198,
+      "position": 672944,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 515985,
+      "window_index": 975
+    },
+    {
+      "committed_nll_micro_nats": 1370569,
+      "diff_micro_nats": 88058,
+      "position": 756723,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 1458627,
+      "window_index": 1110
+    },
+    {
+      "committed_nll_micro_nats": 9803256,
+      "diff_micro_nats": -24894,
+      "position": 565514,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 9778362,
+      "window_index": 837
+    },
+    {
+      "committed_nll_micro_nats": 3054981,
+      "diff_micro_nats": -84,
+      "position": 716481,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 3054897,
+      "window_index": 1047
+    },
+    {
+      "committed_nll_micro_nats": 294731,
+      "diff_micro_nats": -29765,
+      "position": 171619,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 264966,
+      "window_index": 270
+    },
+    {
+      "committed_nll_micro_nats": 14212,
+      "diff_micro_nats": -477,
+      "position": 784384,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 13735,
+      "window_index": 1163
+    },
+    {
+      "committed_nll_micro_nats": 18618,
+      "diff_micro_nats": 2668,
+      "position": 329725,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 21286,
+      "window_index": 510
+    },
+    {
+      "committed_nll_micro_nats": 1864744,
+      "diff_micro_nats": -38204,
+      "position": 402201,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 1826540,
+      "window_index": 594
+    },
+    {
+      "committed_nll_micro_nats": 1149253,
+      "diff_micro_nats": 18865,
+      "position": 422873,
+      "proof_verified": true,
+      "recomputed_nll_micro_nats": 1168118,
+      "window_index": 626
+    }
+  ],
+  "prev_challenge_digest": "58c0ac3fb261ffae2e878f66675362792f796cfeaf26082e97996ae9146befd8",
+  "pubkey_hex": "9e03313eab4f5d97b7d853bb47e28fff69e1dc4c37357f2e731ea405f3340859",
+  "receipt_format": "vpp-spotcheck-0.2",
+  "signature": "0020fa93402eeb2aad74cecf7a60138b294508b12dcaa2c6c655f8ddf38840539a60d34a4f5e0731007da91758e8926a0f74a346ce940e02a6f3a337e9502d05",
+  "speedup_factor_x100": 4906,
+  "target_model": "HuggingFaceTB/SmolLM2-135M",
+  "target_nll_merkle_root": "46d75c5fe5277537e2137fbbcfb9b8b9eb4c6d9bd6531554b0cd9303a0ee2eae",
+  "target_receipt_digest": "7b2f9f3c9c3d0a134f8c5b98952176b00c6ce28be17372eaf0d56a5139eeb02e",
+  "target_receipt_timestamp": "2026-12-15T20:59:28Z",
+  "target_total_positions": 1035015,
+  "timestamp": "2026-12-15T21:03:48Z",
+  "total_windows": 1521,
+  "windows_reexecuted": 31
+}
