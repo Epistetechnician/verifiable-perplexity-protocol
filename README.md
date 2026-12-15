@@ -87,6 +87,8 @@ specified in `SPEC.md` §3. Note that floating-point summation order can vary ac
 architectures; treat micro-nat equality as a same-hardware property and use the statistical
 tolerance discussion in `SPEC.md` when replicating across hardware.
 
+Full artifact set (corpus snapshot `documents.jsonl`, leaf dumps, all receipts) is also mirrored at [huggingface.co/datasets/Episte/vpp-t1-artifacts](https://huggingface.co/datasets/Episte/vpp-t1-artifacts).
+
 ## Replication & challenge-round evidence (2026-12-15)
 
 - **Bitwise same-hardware replication:** SmolLM2-135M and pythia-410m re-evaluated on Modal L40S
