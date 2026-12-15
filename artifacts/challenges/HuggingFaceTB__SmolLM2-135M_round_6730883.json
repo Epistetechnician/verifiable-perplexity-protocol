@@ -1,0 +1,406 @@
+{
+  "claim_ceiling": "MachineAttested-T1-OpenWeight",
+  "derived_positions": [
+    14400,
+    897922,
+    877943,
+    350060,
+    62936,
+    548083,
+    856602,
+    155062,
+    833485,
+    829310,
+    995704,
+    592982,
+    856169,
+    715309,
+    1002507,
+    963684,
+    527863,
+    551607,
+    439534,
+    101089,
+    959604,
+    91682,
+    149560,
+    764308,
+    669906,
+    178757,
+    227217,
+    151630,
+    223864,
+    494873,
+    103626,
+    569815,
+    634731,
+    497671,
+    789706,
+    793537,
+    306953,
+    278015,
+    517246,
+    591099,
+    442263,
+    461909,
+    788130,
+    404181,
+    301785,
+    1029655,
+    861444,
+    628035,
+    197984,
+    604312,
+    300355,
+    1016011,
+    508901,
+    966479,
+    557808,
+    89959,
+    29530,
+    884527,
+    674825,
+    710769,
+    246300,
+    130930,
+    394406,
+    631065
+  ],
+  "drand_randomness": "c0eccc1b5cc61dc0387229bb28aba95ce351c98d0d03917be613921eadf5e1a8",
+  "drand_round": 6730883,
+  "drand_timestamp": "2026-12-15T17:58:30Z",
+  "num_challenges": 64,
+  "overall_pass": true,
+  "position_results": [
+    {
+      "nll_micro_nats": 2259053,
+      "position": 14400,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 8598385,
+      "position": 897922,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 11918,
+      "position": 877943,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 71815,
+      "position": 350060,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 8808232,
+      "position": 62936,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 253337,
+      "position": 548083,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 447856,
+      "position": 856602,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3395510,
+      "position": 155062,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 6892591,
+      "position": 833485,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 568431,
+      "position": 829310,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3784651,
+      "position": 995704,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 26843,
+      "position": 592982,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 4439912,
+      "position": 856169,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 2222003,
+      "position": 715309,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 4030317,
+      "position": 1002507,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 5807265,
+      "position": 963684,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 2234822,
+      "position": 527863,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 893429,
+      "position": 551607,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 4307584,
+      "position": 439534,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 1778463,
+      "position": 101089,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 888142,
+      "position": 959604,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 850,
+      "position": 91682,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 5140312,
+      "position": 149560,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3571867,
+      "position": 764308,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3417783,
+      "position": 669906,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 5342571,
+      "position": 178757,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 1286942,
+      "position": 227217,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 735482,
+      "position": 151630,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 1858856,
+      "position": 223864,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3580489,
+      "position": 494873,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 5293744,
+      "position": 103626,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3564974,
+      "position": 569815,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 580649,
+      "position": 634731,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 174254,
+      "position": 497671,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 839241,
+      "position": 789706,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3912698,
+      "position": 793537,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 9153,
+      "position": 306953,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 2153226,
+      "position": 278015,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 49497,
+      "position": 517246,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 2437495,
+      "position": 591099,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3138548,
+      "position": 442263,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 2470760,
+      "position": 461909,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 4667946,
+      "position": 788130,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 523064,
+      "position": 404181,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3773074,
+      "position": 301785,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 555189,
+      "position": 1029655,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 4234939,
+      "position": 861444,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 877139,
+      "position": 628035,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 10357583,
+      "position": 197984,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 41,
+      "position": 604312,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 5528682,
+      "position": 300355,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 13872,
+      "position": 1016011,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 819657,
+      "position": 508901,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 1540085,
+      "position": 966479,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 278571,
+      "position": 557808,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 4898081,
+      "position": 89959,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 2228992,
+      "position": 29530,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 672564,
+      "position": 884527,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 1617766,
+      "position": 674825,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 1589702,
+      "position": 710769,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 3559396,
+      "position": 246300,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 6072533,
+      "position": 130930,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 5270085,
+      "position": 394406,
+      "verified": true
+    },
+    {
+      "nll_micro_nats": 757740,
+      "position": 631065,
+      "verified": true
+    }
+  ],
+  "prev_challenge_digest": null,
+  "pubkey_hex": "17d07da60ce3cc067e8c2bdc1ef1e65f11581f8acf7287fb3f587a8c877e3109",
+  "receipt_format": "vpp-challenge-0.1",
+  "signature": "d475555a141d4c7ee49b70c2ea8471404eae8ada2ea9e43d7837da0eb0aa77e617a8c48dd3330eba2e618042ef84879b5d36a1dc977c57494282763874a9cf0a",
+  "target_model": "HuggingFaceTB/SmolLM2-135M",
+  "target_nll_merkle_root": "3a33f6d71e280799da5822de1c17c24a6fb2b5ff51e3fb75b38cf8715d22d732",
+  "target_receipt_digest": "f54c0e85eeaef6d40d078bc26d291c5a52c0df9b055c6f0337949d1ffa6b3396",
+  "target_receipt_timestamp": "2026-12-15T17:56:39Z",
+  "target_total_positions": 1029782,
+  "timestamp": "2026-12-15T17:58:32Z"
+}

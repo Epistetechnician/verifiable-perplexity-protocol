@@ -1,0 +1,8 @@
+{
+  "compression": "zstd",
+  "encoding": "u64-le",
+  "filename": "nll_leaves.bin.zst",
+  "leaf_count": 1020766,
+  "uncompressed_blake3": "effaa46e97a05029ffd2f64b47825a45240c3b906e9db44da4ea06cc6419e39e",
+  "uncompressed_bytes": 8166128
+}

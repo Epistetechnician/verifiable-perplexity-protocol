@@ -1,0 +1,201 @@
+"""CLI entrypoints for `python -m vpp ...`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .challenge import (
+    DEFAULT_NUM_CHALLENGES,
+    DrandFetchError,
+    OrderingViolationError,
+    execute_challenge,
+    fetch_drand_round,
+    wait_for_drand_round,
+)
+from .corpus import DEFAULT_DATASET, DEFAULT_TARGET_NON_WS_CHARS, build_hf_corpus_snapshot
+from .harness import evaluate_model_on_corpus, model_slug
+from .merkle import MerkleProof, MerkleTree, encode_u64_le
+from .receipts import verify_receipt
+
+VPP_ROOT = Path(__file__).resolve().parent.parent
+
+
+def cmd_build_corpus(args: argparse.Namespace) -> int:
+    out_base = Path(args.output_dir)
+    commitment, snap_dir = build_hf_corpus_snapshot(
+        out_base,
+        dataset=args.dataset,
+        dataset_config=args.config,
+        target_non_ws_chars=args.target_chars,
+    )
+    print(f"Corpus snapshot written to: {snap_dir}")
+    print(json.dumps(commitment.to_dict(), indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    run_dir = Path(args.output_dir) / model_slug(args.model)
+    result = evaluate_model_on_corpus(
+        args.model,
+        Path(args.corpus_dir),
+        output_dir=run_dir,
+        key_path=Path(args.key_path),
+        chain_head_path=Path(args.chain_head) if args.chain_head else None,
+        hardware=args.hardware,
+        device=args.device,
+        batch_size=args.batch_size,
+        max_positions=args.max_positions,
+        dump_leaves=args.dump_leaves,
+    )
+    r = result.receipt
+    print(f"Receipt saved to: {run_dir / 'receipt.json'}")
+    print(f"Digest: {result.receipt_digest}")
+    print(f"Model: {r.model} ({r.model_revision[:12]})")
+    print(f"Positions: {r.total_positions:,} | Bytes: {r.total_utf8_bytes:,}")
+    print(f"Bits/byte: {r.bits_per_byte_micro / 1e6:.6f} | Mean NLL/tok: {r.mean_nll_per_token_micro_nats / 1e6:.6f} nats")
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    receipt_path = Path(args.receipt)
+    receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
+    ok, msg = verify_receipt(receipt_dict)
+    if not ok:
+        print(f"FAIL: {msg}", file=sys.stderr)
+        return 1
+    print(f"OK: receipt signature and commitments verified (digest={msg})")
+
+    proofs_path = receipt_path.parent / "nll_proofs.json"
+    if proofs_path.exists():
+        proofs_data = json.loads(proofs_path.read_text(encoding="utf-8"))
+        root_hex = receipt_dict["nll_merkle_root"]
+        for entry in proofs_data.get("sample_proofs", []):
+            leaf = encode_u64_le(int(entry["nll_micro_nats"]))
+            proof = MerkleProof.from_dict(entry["proof"])
+            if not MerkleTree.verify_proof(leaf, proof, root_hex):
+                print(f"FAIL: Merkle proof failed for position {entry['position']}", file=sys.stderr)
+                return 1
+        print(f"OK: {len(proofs_data.get('sample_proofs', []))} sample NLL Merkle inclusion proofs verified")
+    return 0
+
+
+def cmd_challenge(args: argparse.Namespace) -> int:
+    receipt_path = Path(args.receipt)
+    leaves_path = Path(args.leaves)
+
+    try:
+        if args.fetch:
+            if args.round is not None:
+                target_round = int(args.round)
+            else:
+                latest = fetch_drand_round(None)
+                target_round = latest.round + max(1, int(args.lead_rounds))
+                print(
+                    f"Latest drand round is {latest.round}; waiting for future round {target_round}...",
+                    flush=True,
+                )
+            beacon = wait_for_drand_round(target_round, max_wait_seconds=float(args.max_wait))
+        else:
+            if args.round is None:
+                print("FAIL: --round is required unless --fetch is specified", file=sys.stderr)
+                return 2
+            beacon = fetch_drand_round(int(args.round))
+
+        receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
+        slug = model_slug(receipt_dict["model"])
+        out_path = (
+            Path(args.output)
+            if args.output
+            else VPP_ROOT / "artifacts" / "challenges" / f"{slug}_round_{beacon.round}.json"
+        )
+
+        challenge_receipt, digest = execute_challenge(
+            receipt_path,
+            leaves_path,
+            beacon,
+            key_path=Path(args.key_path),
+            chain_head_path=Path(args.chain_head) if args.chain_head else None,
+            output_path=out_path,
+            num_challenges=int(args.num_challenges),
+        )
+    except (DrandFetchError, OrderingViolationError, ValueError, FileNotFoundError) as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+
+    passed = sum(1 for r in challenge_receipt.position_results if r["verified"])
+    total = len(challenge_receipt.position_results)
+    status = "PASS" if challenge_receipt.overall_pass else "FAIL"
+    print(f"Challenge {status}: round={beacon.round} ({beacon.timestamp_iso})")
+    print(f"Positions verified: {passed}/{total}")
+    print(f"ChallengeReceipt saved to: {out_path}")
+    print(f"Challenge digest: {digest}")
+    return 0 if challenge_receipt.overall_pass else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m vpp", description="VPP T1 Reference Harness")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_corp = sub.add_parser("build-corpus", help="Stream and commit a FineWeb corpus snapshot")
+    p_corp.add_argument("--dataset", default=DEFAULT_DATASET)
+    p_corp.add_argument("--config", default=None, help="CC-MAIN-* config (default: newest)")
+    p_corp.add_argument("--target-chars", type=int, default=DEFAULT_TARGET_NON_WS_CHARS)
+    p_corp.add_argument("--output-dir", default=str(VPP_ROOT / "artifacts" / "corpus"))
+    p_corp.set_defaults(func=cmd_build_corpus)
+
+    p_eval = sub.add_parser("eval", help="Evaluate an open-weight model on a committed corpus")
+    p_eval.add_argument("--model", required=True)
+    p_eval.add_argument("--corpus-dir", required=True)
+    p_eval.add_argument("--output-dir", default=str(VPP_ROOT / "artifacts" / "runs"))
+    p_eval.add_argument("--key-path", default=str(VPP_ROOT / "keys" / "vpp_dev_ed25519.pem"))
+    p_eval.add_argument("--chain-head", default=str(VPP_ROOT / "artifacts" / "chain_head.txt"))
+    p_eval.add_argument("--hardware", default=None)
+    p_eval.add_argument("--device", default=None)
+    p_eval.add_argument("--batch-size", type=int, default=4)
+    p_eval.add_argument("--max-positions", type=int, default=None)
+    p_eval.add_argument(
+        "--dump-leaves",
+        action="store_true",
+        help="Save full per-position NLL leaves (compressed u64-le binary + meta JSON)",
+    )
+    p_eval.set_defaults(func=cmd_eval)
+
+    p_ver = sub.add_parser("verify", help="Verify a VPP receipt and its sample Merkle proofs")
+    p_ver.add_argument("receipt", help="Path to receipt.json")
+    p_ver.set_defaults(func=cmd_verify)
+
+    p_ch = sub.add_parser("challenge", help="Run a drand beacon-derived challenge verification round")
+    p_ch.add_argument("--receipt", required=True, help="Path to target receipt.json")
+    p_ch.add_argument("--leaves", required=True, help="Path to nll_leaves.bin.zst (or .gz)")
+    p_ch.add_argument("--round", type=int, default=None, help="drand round number")
+    p_ch.add_argument(
+        "--fetch",
+        action="store_true",
+        help="Pick a future drand round (or wait for --round) and poll until published",
+    )
+    p_ch.add_argument(
+        "--lead-rounds",
+        type=int,
+        default=2,
+        help="Rounds ahead of latest when using --fetch without --round (default: 2)",
+    )
+    p_ch.add_argument(
+        "--max-wait",
+        type=float,
+        default=600.0,
+        help="Maximum seconds to wait when polling with --fetch (default: 600)",
+    )
+    p_ch.add_argument("--num-challenges", type=int, default=DEFAULT_NUM_CHALLENGES)
+    p_ch.add_argument("--key-path", default=str(VPP_ROOT / "keys" / "vpp_dev_ed25519.pem"))
+    p_ch.add_argument(
+        "--chain-head",
+        default=str(VPP_ROOT / "artifacts" / "challenges" / "chain_head.txt"),
+    )
+    p_ch.add_argument("--output", default=None, help="Output path for ChallengeReceipt JSON")
+    p_ch.set_defaults(func=cmd_challenge)
+
+    args = parser.parse_args(argv)
+    return args.func(args)

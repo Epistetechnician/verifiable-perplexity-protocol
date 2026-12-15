@@ -1,0 +1,9 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+W1215 12:51:13.228000 16416 site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+Loading weights:   0%|          | 0/272 [00:00<?, ?it/s]Loading weights: 100%|██████████| 272/272 [00:00<00:00, 8104.36it/s]
+[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (19229 > 8192). Running this sequence through the model will result in indexing errors
+Receipt saved to: artifacts/replication/HuggingFaceTB__SmolLM2-135M/receipt.json
+Digest: 1f83e559ada0422695d8d9f44da15706bd83e606c679c48075e03361d8ba403f
+Model: HuggingFaceTB/SmolLM2-135M (93efa2f097d5)
+Positions: 1,029,782 | Bytes: 4,801,555
+Bits/byte: 0.883836 | Mean NLL/tok: 2.856496 nats

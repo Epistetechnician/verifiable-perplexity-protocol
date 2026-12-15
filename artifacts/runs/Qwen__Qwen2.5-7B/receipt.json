@@ -1,0 +1,51 @@
+{
+  "bits_per_byte_micro": 659863,
+  "caveats": [
+    "v0.1 uses an Ed25519 dev signing key; ML-DSA-87 PQ signatures are future work.",
+    "No TEE attestation (T2) or Circle-STARK spot-check proofs (T3) in v0.1.",
+    "tokenizer_bos_added=False; model_dtype=bfloat16.",
+    "Common Crawl snapshots may re-crawl evergreen web pages that existed prior to the crawl freeze date; temporal separation is strong for new content published after model training cutoffs but does not guarantee zero overlap with older unchanged pages."
+  ],
+  "claim_ceiling": "MachineAttested-T1-OpenWeight",
+  "corpus_commitment": {
+    "byte_count": 4809437,
+    "contamination_note": "Common Crawl snapshots may re-crawl evergreen web pages that existed prior to the crawl freeze date; temporal separation is strong for new content published after model training cutoffs but does not guarantee zero overlap with older unchanged pages.",
+    "dataset": "HuggingFaceFW/fineweb",
+    "dataset_config": "CC-MAIN-2025-26",
+    "dataset_revision": "9bb295ddab0e05d785b879661af7260fed5140fc",
+    "document_count": 1400,
+    "merkle_root": "026cf49b9ca02f8eb4192753a618d21cb9d4f08912faf4606015c444d7505e8a",
+    "scoring_spec_hash": "4c5f7126f7d5b3fed975cd63a622e08998fd8cf394e110a608679bedc3fb5d9a",
+    "snapshot_date": "2025-06-23"
+  },
+  "corpus_merkle_root": "026cf49b9ca02f8eb4192753a618d21cb9d4f08912faf4606015c444d7505e8a",
+  "hardware": "modal-l40s",
+  "harness_version": "2cc781f12ce9da050edcb5e29283fc5dc3ecc23d4296f55cdbe0dec9e6c267cb",
+  "mean_nll_per_token_micro_nats": 2225620,
+  "model": "Qwen/Qwen2.5-7B",
+  "model_revision": "d149729398750b98c0af14eb82c78cfe92750796",
+  "model_weights_sha256": "945282ca2fa7c3723b2c8c336fae4369aede2ad1e3a57e994e6b0b713724ae76",
+  "nll_merkle_root": "3f3afbd643b00492f23f4d57929ebcdd0d8bdc8191db880323793bdbf1ecf5a0",
+  "prev_receipt_digest": "67bfd20d79ef3f0d8694554057ff6c1c1e61c3ee18af57bf3281ae8b8f4285f8",
+  "pubkey_hex": "17d07da60ce3cc067e8c2bdc1ef1e65f11581f8acf7287fb3f587a8c877e3109",
+  "receipt_format": "vpp-receipt-0.1",
+  "scoring_spec": {
+    "aggregation": "global-sums",
+    "capping": "none",
+    "context_len": 2048,
+    "document_boundary": "independent",
+    "first_positions": "all-scored",
+    "min_window_tokens": 64,
+    "nll_unit": "micro-nats",
+    "spec_version": "vpp-0.1",
+    "stride": 2048
+  },
+  "scoring_spec_hash": "4c5f7126f7d5b3fed975cd63a622e08998fd8cf394e110a608679bedc3fb5d9a",
+  "signature": "f75a90a06dd53e04a94b110a9abe7ead2d13028aac83799d2990494bdb6751c5e56a420805aad4b72158138af8d146f9f2881108b42b04a5d295982555e4660c",
+  "timestamp": "2026-12-15T17:39:16Z",
+  "tokenizer_hash": "b91332ca0c7a5f8e173effc53337026f64f17d4f25ca09205d4c1d5ecae4d621",
+  "total_nll_micro_nats": 2195818889756,
+  "total_positions": 986610,
+  "total_utf8_bytes": 4800843,
+  "wall_clock_seconds": 171
+}

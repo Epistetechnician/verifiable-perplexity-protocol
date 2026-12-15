@@ -1,0 +1,16 @@
+artifacts/leaderboard.json:generic-api-key:150
+artifacts/leaderboard.json:generic-api-key:201
+artifacts/leaderboard.json:generic-api-key:252
+artifacts/leaderboard.json:generic-api-key:303
+artifacts/leaderboard.json:generic-api-key:354
+artifacts/leaderboard.json:generic-api-key:48
+artifacts/leaderboard.json:generic-api-key:99
+artifacts/replication/EleutherAI__pythia-410m/receipt.json:generic-api-key:46
+artifacts/replication/HuggingFaceTB__SmolLM2-135M/receipt.json:generic-api-key:46
+artifacts/runs/EleutherAI__pythia-410m/receipt.json:generic-api-key:46
+artifacts/runs/HuggingFaceTB__SmolLM2-135M/receipt.json:generic-api-key:46
+artifacts/runs/Qwen__Qwen2.5-0.5B/receipt.json:generic-api-key:46
+artifacts/runs/Qwen__Qwen2.5-1.5B/receipt.json:generic-api-key:46
+artifacts/runs/Qwen__Qwen2.5-3B/receipt.json:generic-api-key:46
+artifacts/runs/Qwen__Qwen2.5-7B/receipt.json:generic-api-key:46
+artifacts/runs/Qwen__Qwen3-1.7B-Base/receipt.json:generic-api-key:46
