@@ -1,0 +1,151 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{enumitem}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue,
+  pdftitle={The Verifiable Perplexity Protocol (VPP)},
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{remark}{Remark}
+
+\title{\textbf{The Verifiable Perplexity Protocol (VPP):\\Sublinear, Post-Quantum, and Closed-API Auditing of Pretraining Loss}}
+\author{Episte Research\\
+\texttt{https://github.com/Epistetechnician/verifiable-perplexity-protocol}\\
+Live Verifier: \texttt{https://epistetechnician.github.io/verifiable-perplexity-protocol/}}
+\date{Reference Implementation v0.4}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Pretraining cross-entropy loss has been proposed as a cross-lab capability and governance metric, yet published loss trajectories remain non-comparable and unfalsifiable: corpora, tokenization denominators, scoring conventions, and execution integrity are asserted rather than cryptographically bound. We present the \textbf{Verifiable Perplexity Protocol (VPP)}, an open-source commit--run--challenge--verify--adjudicate--anchor protocol spanning two production assurance tiers:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{T1 (Open-Weight):} Commits every per-position negative log-likelihood (NLL) in a BLAKE3 \textbf{Merkle Sum Tree} ($O(1)$ aggregate binding), standardizes a tokenizer-independent UTF-8 \textbf{bits-per-byte (BPB)} denominator with pinned compute \texttt{dtype}, and enables \textbf{sublinear $O(k)$ cross-hardware auditing} ($\sim 49\times$ speedup) via offline-verified \texttt{drand} quicknet BLS12-381 challenges and an anytime-valid betting e-process valid on unbounded NLLs.
+  \item \textbf{T1.5 / VPP-Closed (Closed-Weight APIs Without TEEs):} Prevents \texttt{echo=true} look-ahead peeking on challenged positions via \textbf{causal prefix-only spot-checking} (sending only $x_{1..t-1}$, never $x_t$), without claiming to attest internal provider weight identity. Because live closed APIs cap \texttt{top\_logprobs} (e.g., $K \le 5$ on \texttt{gpt-5.6-luna}, censoring $80\text{--}87.5\%$ of tokens), we derive an \textbf{exact censored top-$K$ tail lower-bound supermartingale} preserving Ville's inequality under $H_0$ while detecting loss-shaving and tail-capping in $O(k)$ queries. Combining \texttt{zkAPI} ephemeral key rotation with a native Rust \textbf{TLSNotary MPC-TLS} prover/verifier (\texttt{tools/vpp-tlsn}, \texttt{tlsn v0.1.0-beta.1}) yields third-party verifiable, API-key- and prompt-redacted receipts with zero raw user corpus disclosure.
+\end{enumerate}
+Every receipt is triple-hybrid signed (\texttt{Ed25519 + ML-DSA-87 + SLH-DSA-SHA2-128s}) and anchored in \textbf{Sigstore Rekor} with offline RFC-6962 inclusion proofs. We evaluate 10 open-weight models ($0.1\text{B}\text{--}8\text{B}$) on FineWeb, 4 frontier models across a multi-domain corpus (web, Python code, arXiv math/ML, and synthetic canaries), audit \texttt{gpt-5.6-luna} live on \texttt{api.openai.com}, and mint the first \texttt{mpc-tls-verified} T1.5 receipt with 16 offline-verified \texttt{.tlsn} presentations.
+\end{abstract}
+
+\section{Threat Model and Honest Claim Ceilings}
+A shared pretraining-loss benchmark faces five concrete adversarial failure modes:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{A1 (Aggregate Lie):} Commit honest per-position NLLs but report a lower headline BPB. Defended in $O(1)$ by \texttt{MerkleSumTree}.
+  \item \textbf{A2 (Selective Reporting):} Evaluate multiple checkpoints or corpora and disclose only the lowest loss. Defended by Rekor-anchored commit-before-challenge ordering and post-commitment \texttt{drand} quicknet BLS12-381 randomness.
+  \item \textbf{A3 (Loss Shaving / Tail Capping):} Subtract a small constant or cap outlier NLLs. Defended by sublinear $O(k)$ spot-checking and the anytime-valid \texttt{SpotCheckEProcess}.
+  \item \textbf{A4 (Corpus Contamination):} Train on the evaluation corpus. Mitigated by post-cutoff snapshots and planted high-entropy synthetic canaries (\texttt{CLEAN} vs.\ \texttt{CONTAMINATION\_SUSPECTED}).
+  \item \textbf{A5 (Closed-API Look-Ahead Peeking):} Inspect target token $x_t$ during \texttt{echo=true} scoring. Defended by causal prefix-only probes and Theorem~\ref{thm:censored}.
+\end{itemize}
+
+Every VPP receipt encodes an explicit claim ceiling:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \texttt{MachineAttested-T1-OpenWeight}: Full open loop (weights, corpus, harness, receipts); independently replicable or auditable sublinearly across hardware.
+  \item \texttt{APIAttested-T1.5-ClosedWeight}: Proves a closed API did not peek ahead or shave committed NLLs on challenged positions without TEEs or disclosing private corpora. \textbf{Explicit non-goal:} T1.5 does \emph{not} attest internal model-weight identity against a provider silently routing queries to a stronger hidden model (mitigated, not eliminated, by \texttt{zkAPI} unlinkable key rotation).
+\end{itemize}
+
+\section{Protocol Architecture (T1 and v0.3 Hardening)}
+
+\subsection{Tokenizer-Independent Scoring (\texttt{ScoringSpecV02})}
+To compare models across disparate vocabularies, VPP fixes the canonical corpus UTF-8 byte count $B$ (NFC-normalized, trailing-whitespace-stripped) as the invariant denominator:
+\[
+  \mathrm{BPB} = \frac{\sum_{i=1}^{N} \mathrm{NLL}_i}{B \ln 2},
+\]
+quantizing every per-position loss to integer micro-nats ($\lfloor \mathrm{NLL}_i \cdot 10^6 \rceil \in \mathbb{Z}_{\ge 0}$) with pinned compute \texttt{dtype} (\texttt{bfloat16} or \texttt{float32}) and byte-threshold document inclusion (\texttt{min\_doc\_bytes}).
+
+\subsection{$O(1)$ Aggregate Binding (\texttt{MerkleSumTree})}
+Each internal node in VPP's BLAKE3 Merkle Sum Tree commits both child hashes and the exact subtree sum and count:
+\[
+  H_{\mathrm{node}} = \mathrm{BLAKE3}\!\left(\mathrm{0x01} \,\|\, H_L \,\|\, H_R \,\|\, \mathrm{u128\_le}(S_L + S_R) \,\|\, \mathrm{u64\_le}(C_L + C_R)\right).
+\]
+Verifying the root certifies the exact global sum $S_{\mathrm{root}}$ and position count $C_{\mathrm{root}}$ in $O(1)$.
+
+\subsection{Anytime-Valid Cross-Hardware Adjudication (\texttt{SpotCheckEProcess})}
+For \texttt{drand}-selected positions $t_1, \dots, t_k$, a verifier re-executes only the $\le k$ source windows ($\sim 49\times$ speedup on 1{,}521 windows) and computes $d_j = \mathrm{NLL}_{\mathrm{obs}}(t_j) - \mathrm{NLL}_{\mathrm{claim}}(t_j)$. Because NLLs are unbounded above, VPP applies a symmetric dead-zone bounded transformation with hardware tolerance $\tau$:
+\[
+  z_j = \mathrm{clip}\!\left(\frac{\max(0, |d_j| - \tau)\,\mathrm{sign}(d_j)}{s},\, -1,\, +1\right), \qquad
+  E_m = \prod_{j=1}^{m} (1 + \lambda_j z_j),
+\]
+with predictable betting fraction $\lambda_j \in [0, 0.5]$. Under $H_0$ (symmetric cross-hardware drift within $\tau$), $\mathbb{E}_{H_0}[1 + \lambda_j z_j \mid \mathcal{F}_{j-1}] \le 1$, so $(E_m)$ is a nonnegative supermartingale and Ville's inequality gives $\mathbb{P}_{H_0}(\exists m : E_m \ge 1/\alpha) \le \alpha$ under arbitrary optional stopping ($\alpha = 10^{-3} \Rightarrow \ln(1/\alpha) = 6.908$).
+
+\subsection{Triple-Hybrid PQ Signatures and Offline External Anchoring}
+Receipts are co-signed with \texttt{Ed25519} (WebCrypto-verifiable in-browser), \texttt{ML-DSA-87} (NIST FIPS 204), and \texttt{SLH-DSA-SHA2-128s} (NIST FIPS 205). Beacon rounds are verified offline via \texttt{drand} quicknet BLS12-381 pairing against the pinned 96-byte G2 public key, and timestamps are verified offline via Sigstore Rekor RFC-6962 inclusion proofs.
+
+\section{VPP-Closed (T1.5): Censored Top-$K$ Supermartingale}
+
+Closed APIs disallow TEEs and weight inspection, and \texttt{echo=true} exposes $x_t$ before the API reports its loss. \textbf{Causal Prefix-Only Spot-Checking} sends only $x_{1..t-1}$ and requests next-token \texttt{top\_logprobs} ($K$ entries). By Shannon's source-coding theorem, an API that has never seen $x_t$ cannot systematically achieve lower cross-entropy on $x_t$ than its true predictive distribution.
+
+\begin{theorem}[Censored Top-$K$ Tail Lower-Bound Supermartingale]
+\label{thm:censored}
+Let $q_{(1)} \ge q_{(2)} \ge \dots \ge q_{(K)}$ denote the top-$K$ next-token probabilities returned by the API on causal prefix $x_{1..t-1}$. When $x_t \notin \mathrm{top}\text{-}K$, its true loss satisfies the deterministic lower bound
+\[
+  \ell_{\mathrm{lb}}(t) = -\ln\!\left(\min\!\left(q_{(K)},\; 1 - \sum_{j=1}^{K} q_{(j)}\right)\right) \le \ell_{\mathrm{true}}(t).
+\]
+Defining the effective audited loss $\tilde{\ell}(t) = \max(\ell_{\mathrm{claim}}(t), \ell_{\mathrm{lb}}(t))$ on censored positions (and $\ell_{\mathrm{obs}}(t)$ on exact top-$K$ hits) preserves supermartingale validity $\mathbb{E}_{H_0}[1 + \lambda_j z_j \mid \mathcal{F}_{j-1}] \le 1$ with zero false-positive drift on censored tokens while injecting strictly positive betting evidence whenever $\ell_{\mathrm{claim}}(t) < \ell_{\mathrm{lb}}(t) - \tau$.
+\end{theorem}
+
+\begin{proof}
+Since $q$ is a probability distribution over the vocabulary $\mathcal{V}$ and $x_t \notin \{v_{(1)}, \dots, v_{(K)}\}$, both $q(x_t) \le q_{(K)}$ (rank order) and $q(x_t) \le 1 - \sum_{j=1}^{K} q_{(j)}$ (remaining probability mass) hold simultaneously. Monotonicity of $-\ln(\cdot)$ yields $\ell_{\mathrm{true}}(t) = -\ln q(x_t) \ge \ell_{\mathrm{lb}}(t)$. Under $H_0$ ($\ell_{\mathrm{claim}}(t) = \ell_{\mathrm{true}}(t)$ up to hardware tolerance $\tau$), $\ell_{\mathrm{lb}}(t) \le \ell_{\mathrm{claim}}(t)$ implies $\tilde{\ell}(t) = \ell_{\mathrm{claim}}(t)$, hence $d_j = 0$ and $z_j = 0$ identically on censored probes, preserving $\mathbb{E}_{H_0}[1 + \lambda_j z_j \mid \mathcal{F}_{j-1}] \le 1$. Conversely, if an adversary shaves or caps $\ell_{\mathrm{claim}}(t) < \ell_{\mathrm{lb}}(t) - \tau$, then $\tilde{\ell}(t) - \ell_{\mathrm{claim}}(t) = \ell_{\mathrm{lb}}(t) - \ell_{\mathrm{claim}}(t) > \tau$, yielding $z_j > 0$.
+\end{proof}
+
+\noindent\textbf{Privacy and Native Rust MPC-TLS (\texttt{tools/vpp-tlsn}):} \texttt{ClosedSpotCheckReceipt} commits only $\mathrm{BLAKE3}(\text{prefix})$ and $\mathrm{BLAKE3}(\text{target})$ (zero raw corpus text). Ephemeral \texttt{zkAPI} keys rotate per probe, and our Rust \texttt{tlsn v0.1.0-beta.1} binaries (\texttt{vpp-tlsn-notary}, \texttt{vpp-tlsn-prover}, \texttt{vpp-tlsn-verifier}) pass secrets strictly via \texttt{VPP\_TLSN\_API\_KEY} and redact \texttt{Authorization}, \texttt{prompt}, and \texttt{messages} before notarization (\texttt{mode="mpc-tls-verified"}).
+
+\section{Empirical Results}
+
+\begin{table}[h]
+\centering
+\small
+\caption{10-Model Open-Weight T1 Leaderboard on FineWeb \texttt{CC-MAIN-2025-26} (Modal L40S, \texttt{bfloat16}, corpus \texttt{63edfd345441a11b}, 16 synthetic canaries, all \texttt{CLEAN}, Triple-Hybrid PQ + Rekor).}
+\begin{tabular}{rlcccc}
+\toprule
+\# & Model & Overall BPB & Web BPB & Canary BPB & Rekor \texttt{logIndex} \\
+\midrule
+1 & \texttt{Qwen/Qwen3-8B-Base} & \textbf{0.6543} & 0.6497 & 3.635 & \texttt{4427251326} \\
+2 & \texttt{Qwen/Qwen2.5-7B} & \textbf{0.6646} & 0.6600 & 3.626 & \texttt{4426254444} \\
+3 & \texttt{allenai/OLMo-2-1124-7B} & \textbf{0.6736} & 0.6691 & 3.628 & \texttt{4427252004} \\
+4 & \texttt{Qwen/Qwen3-4B-Base} & \textbf{0.6844} & 0.6799 & 3.643 & \texttt{4427250281} \\
+5 & \texttt{Qwen/Qwen2.5-3B} & \textbf{0.6966} & 0.6921 & 3.648 & \texttt{4426251652} \\
+6 & \texttt{Qwen/Qwen3-1.7B-Base} & \textbf{0.7271} & 0.7226 & 3.648 & \texttt{4426257052} \\
+7 & \texttt{Qwen/Qwen2.5-1.5B} & \textbf{0.7312} & 0.7267 & 3.638 & \texttt{4426249866} \\
+8 & \texttt{Qwen/Qwen2.5-0.5B} & \textbf{0.8192} & 0.8147 & 3.683 & \texttt{4426247813} \\
+9 & \texttt{EleutherAI/pythia-410m} & \textbf{0.8825} & 0.8782 & 3.716 & \texttt{4426243508} \\
+10 & \texttt{HuggingFaceTB/SmolLM2-135M} & \textbf{0.8885} & 0.8842 & 3.677 & \texttt{4426245421} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\small
+\caption{Multi-Domain Capability Breakdown (Modal L40S, \texttt{bfloat16}, corpus \texttt{187f96ffd60a64e9}: 350 FineWeb + 250 \texttt{codeparrot-clean-valid} Python + 250 arXiv \texttt{math.PR}/\texttt{math.ST}/\texttt{cs.LG} + 16 canaries, 2{,}581{,}410 bytes, all \texttt{CLEAN}).}
+\begin{tabular}{rlccccc}
+\toprule
+\# & Model & Overall & Web & Code & Math & Rekor \texttt{logIndex} \\
+\midrule
+1 & \texttt{Qwen/Qwen3-8B-Base} & \textbf{0.5528} & \textbf{0.6740} & 0.3008 & \textbf{0.7560} & \texttt{4429633424} \\
+2 & \texttt{Qwen/Qwen2.5-7B} & \textbf{0.5554} & 0.6810 & \textbf{0.2921} & 0.7755 & \texttt{4429625933} \\
+3 & \texttt{Qwen/Qwen3-4B-Base} & \textbf{0.5797} & 0.7053 & 0.3219 & 0.7844 & \texttt{4429631617} \\
+4 & \texttt{allenai/OLMo-2-1124-7B} & \textbf{0.6134} & 0.6848 & 0.4188 & 0.8362 & \texttt{4429635371} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Cross-Domain Inversion.} On web prose alone, \texttt{OLMo-2-1124-7B} outperforms \texttt{Qwen3-4B-Base} ($0.6848$ vs.\ $0.7053$ BPB), yet \texttt{Qwen3-4B-Base} overtakes \texttt{OLMo-2-1124-7B} overall via Python code ($0.3219$ vs.\ $0.4188$) and math/arXiv ($0.7844$ vs.\ $0.8362$).
+
+\paragraph{Live Closed-API Audits (T1.5).}
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Third-party OpenAI (\texttt{gpt-5.6-luna}):} Enforces \texttt{top\_logprobs <= 5}, censoring $80\%$ ($16/20$) of FineWeb tokens. With \texttt{drand} quicknet round \texttt{34857705}, Theorem~\ref{thm:censored} yielded \texttt{CONSISTENT} ($\max \ln E = 0.523 < 6.908$, Rekor \texttt{4426898731}), while simulated $-0.25\text{ nat}$ shaving raised $\max \ln E$ to $2.682$ on the same 20 probes.
+  \item \textbf{Native Rust \texttt{mpc-tls-verified} (\texttt{tools/vpp-tlsn}):} 16 causal probes against a TLS~1.2 OpenAI-compatible \texttt{SmolLM2-135M} endpoint (\texttt{drand} round \texttt{34858768}, 13 exact + 3 censored, $16/16$ rotating \texttt{zkAPI} keys, $\max \ln E = 0.357$, Rekor \texttt{4427905673}), producing 16 offline-verified \texttt{.tlsn} presentations ($126.9\text{ KB}$) with zero leaked keys or prompts.
+\end{enumerate}
+
+\section{Limitations and Public Red-Teaming}
+T1.5 cannot prove internal weight identity against a provider silently routing queries to a stronger hidden model, and post-cutoff snapshots plus synthetic canaries detect naive leakage rather than secret training on the same fresh web crawl. All receipts, tests, and the interactive WebCrypto verifier are open-source under Apache-2.0 for public red-teaming.
+
+\end{document}

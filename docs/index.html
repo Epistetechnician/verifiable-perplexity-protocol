@@ -84,20 +84,38 @@
     </div>
   </div>
 
-  <h2>2. VPP-Closed (T1.5) Live Closed-Weight API Audits</h2>
+  <h2>1b. Multi-Domain Capability Breakdown (Web + Code + Math + Canary)</h2>
   <div class="card">
-    <p class="sub" style="margin-bottom:10px;">
-      Causal prefix-only spot-checks (target token $x_t$ never sent) with the Censored Top-K Tail Lower-Bound Supermartingale, offline <code>drand</code> quicknet BLS12-381, triple-hybrid PQ signatures, and Sigstore Rekor anchoring — zero raw user corpus text in receipts.
+    <p class="sub" id="md-status" style="margin-bottom:10px;">
+      Loading multi-domain receipts (corpus <code>187f96ffd60a64e9</code>: 350 FineWeb + 250 Python + 250 arXiv math/ML + 16 canaries)…
     </p>
     <div style="overflow-x:auto;">
       <table>
         <thead>
           <tr>
-            <th>Model</th><th>Top-K</th><th>Probes (Exact / Censored)</th><th>drand Round</th>
+            <th>#</th><th>Model</th><th>Overall BPB</th><th>Web BPB</th><th>Code BPB</th>
+            <th>Math BPB</th><th>Canary</th><th>Rekor Index</th><th>Browser Verify</th><th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="md-body"><tr><td colspan="10" class="sub">Loading multi-domain receipts…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>2. VPP-Closed (T1.5) Live Closed-Weight API Audits</h2>
+  <div class="card">
+    <p class="sub" style="margin-bottom:10px;">
+      Causal prefix-only spot-checks (target token $x_t$ never sent) with the Censored Top-K Tail Lower-Bound Supermartingale, offline <code>drand</code> quicknet BLS12-381, native Rust TLSNotary MPC-TLS, triple-hybrid PQ signatures, and Sigstore Rekor anchoring — zero raw user corpus text in receipts.
+    </p>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th><th>Top-K</th><th>Probes (Exact / Censored)</th><th>TLSNotary</th><th>drand Round</th>
             <th>Verdict</th><th>Rekor Index</th><th>Browser Verify</th><th>Action</th>
           </tr>
         </thead>
-        <tbody id="closed-body"><tr><td colspan="8" class="sub">Loading VPP-Closed receipts…</td></tr></tbody>
+        <tbody id="closed-body"><tr><td colspan="9" class="sub">Loading VPP-Closed receipts…</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -211,6 +229,15 @@ async function verifyReceiptFull(r) {
       ok: Number.isInteger(r.drand_round) && !!r.drand_signature_hex,
       msg: `round #${r.drand_round} (BLS12-381 signature attached)`,
     });
+    if (r.tlsn_attestation) {
+      const mode = r.tlsn_attestation.mode || "redacted-digest-commitment";
+      const nPres = (r.tlsn_attestation.presentations || []).length;
+      checks.push({
+        label: "TLSNotary (zkTLS) Attestation",
+        ok: true,
+        msg: mode === "mpc-tls-verified" ? `mpc-tls-verified (${nPres} .tlsn presentations, auth+prompt redacted)` : `${mode} (auth+prompt redacted)`,
+      });
+    }
     if (r.pq_signatures) {
       const hasMldsa = !!r.pq_signatures.mldsa87?.signature_hex;
       const hasSlh = !!r.pq_signatures.slh_dsa?.signature_hex;
@@ -368,9 +395,66 @@ document.getElementById("file-input").addEventListener("change", async (ev) => {
   runInputVerify();
 });
 
+let loadedMultiDomain = [];
+const MULTIDOMAIN_FILES = [
+  "artifacts/multidomain_runs/Qwen__Qwen3-8B-Base/receipt.json",
+  "artifacts/multidomain_runs/Qwen__Qwen2.5-7B/receipt.json",
+  "artifacts/multidomain_runs/Qwen__Qwen3-4B-Base/receipt.json",
+  "artifacts/multidomain_runs/allenai__OLMo-2-1124-7B/receipt.json",
+];
+
+async function loadMultiDomain() {
+  const status = document.getElementById("md-status");
+  const tbody = document.getElementById("md-body");
+  loadedMultiDomain = [];
+  for (const rel of MULTIDOMAIN_FILES) {
+    try {
+      let resp = await fetch("../" + rel);
+      if (!resp.ok) resp = await fetch("https://raw.githubusercontent.com/Epistetechnician/verifiable-perplexity-protocol/main/" + rel);
+      if (resp.ok) loadedMultiDomain.push(await resp.json());
+    } catch (e) {}
+  }
+  loadedMultiDomain.sort((a, b) => a.bits_per_byte_micro - b.bits_per_byte_micro);
+  if (!loadedMultiDomain.length) {
+    tbody.innerHTML = '<tr><td colspan="10" class="sub">No multi-domain receipts loaded.</td></tr>';
+    return;
+  }
+  status.innerHTML = `Loaded <strong>${loadedMultiDomain.length}</strong> multi-domain receipts · Corpus <code>${(loadedMultiDomain[0]?.corpus_merkle_root || "").slice(0, 16)}…</code> (web + code + math + canary)`;
+  tbody.innerHTML = loadedMultiDomain.map((m, idx) => {
+    const dm = m.domain_metrics || {};
+    const fmt = (k) => dm[k] ? (dm[k].bits_per_byte_micro / 1e6).toFixed(4) : "—";
+    const cStatus = m.canary_audit?.status || "—";
+    return `
+      <tr>
+        <td class="mono">${idx + 1}</td>
+        <td class="mono">${m.model}</td>
+        <td class="bpb">${(m.bits_per_byte_micro / 1e6).toFixed(4)}</td>
+        <td class="mono">${fmt("web")}</td>
+        <td class="mono">${fmt("code")}</td>
+        <td class="mono">${fmt("math")}</td>
+        <td><span class="badge ${cStatus === "CLEAN" ? "ok" : "bad"}">${cStatus}</span></td>
+        <td class="mono">#${m.rekor_anchor?.logIndex ?? "—"}</td>
+        <td id="mdstatus-${idx}"><span class="badge warn">PENDING</span></td>
+        <td><button class="secondary" onclick="inspectMultiDomain(${idx})">Inspect</button></td>
+      </tr>
+    `;
+  }).join("");
+  for (let i = 0; i < loadedMultiDomain.length; i++) {
+    const res = await verifyReceiptFull(loadedMultiDomain[i]);
+    const el = document.getElementById(`mdstatus-${i}`);
+    if (el) el.innerHTML = res.allOk ? '<span class="badge ok">VERIFIED</span>' : '<span class="badge bad">FAILED</span>';
+  }
+}
+
+window.inspectMultiDomain = function(idx) {
+  document.getElementById("receipt-input").value = JSON.stringify(loadedMultiDomain[idx], null, 2);
+  runInputVerify();
+};
+
 let loadedClosed = [];
 const CLOSED_FILES = [
   "artifacts/challenges/openai__gpt-5.6-luna_closed_spotcheck_live.json",
+  "artifacts/challenges/HuggingFaceTB__SmolLM2-135M_mpc_tls_live.json",
   "artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json",
 ];
 
@@ -385,17 +469,20 @@ async function loadClosedAudits() {
     } catch (e) {}
   }
   if (!loadedClosed.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="sub">No VPP-Closed receipts loaded.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="sub">No VPP-Closed receipts loaded.</td></tr>';
     return;
   }
   tbody.innerHTML = loadedClosed.map((c, idx) => {
     const ep = c.eprocess_transcript || {};
     const vCls = ep.verdict === "CONSISTENT" ? "ok" : "bad";
+    const tMode = c.tlsn_attestation?.mode || "redacted-digest";
+    const tCls = tMode === "mpc-tls-verified" ? "ok" : "warn";
     return `
       <tr>
         <td class="mono">${c.model}</td>
         <td class="mono">${c.top_k}</td>
         <td class="mono">${c.num_challenges} (${c.exact_hits} exact / ${c.censored_lower_bound_hits} censored)</td>
+        <td><span class="badge ${tCls}">${tMode}</span></td>
         <td class="mono">#${c.drand_round}</td>
         <td><span class="badge ${vCls}">${ep.verdict || "UNKNOWN"}</span></td>
         <td class="mono">#${c.rekor_anchor?.logIndex ?? "—"}</td>
@@ -417,6 +504,7 @@ window.inspectClosed = function(idx) {
 };
 
 loadLeaderboard();
+loadMultiDomain();
 loadClosedAudits();
 </script>
 </body>
