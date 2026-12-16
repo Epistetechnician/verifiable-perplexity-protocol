@@ -18,16 +18,29 @@ Every receipt carries its ceiling in machine-readable form.
 3. **3-Layer Privacy & Anti-Fingerprinting Stack:**
    - **Zero corpus leakage:** `ClosedSpotCheckReceipt` commits only `BLAKE3(prefix)` and `BLAKE3(target)` — never raw private user text.
    - **`zkAPI` ephemeral key rotation:** `OpenAICompatibleCausalBackend` accepts a pluggable `key_provider` to rotate unlinkable ZK-leased keys per query.
-   - **`TLSNotary` (zkTLS) MPC-TLS adapter (`vpp/tlsn.py`):** Supports real `tlsn-prover` / `tlsn-verifier` subprocess MPC-TLS proving (`--tlsn-notary-url`, `--tlsn-notary-pubkey`, `--tlsn-prover-bin`, `--tlsn-verifier-bin`) with `VPP_TLSN_API_KEY` env secret passing and `Authorization`/`prompt`/`messages` redaction (`mode="mpc-tls-verified"`), plus explicit `redacted-digest-commitment` fallback when no notary binary is configured.
+   - **`TLSNotary` (zkTLS) MPC-TLS crate & adapter (`tools/vpp-tlsn/`, `vpp/tlsn.py`):** Ships native Rust `vpp-tlsn-notary`, `vpp-tlsn-prover`, and `vpp-tlsn-verifier` binaries built on `tlsn v0.1.0-beta.1` (`cargo build --release --manifest-path tools/vpp-tlsn/Cargo.toml`). Passes API keys via `VPP_TLSN_API_KEY`, redacts `Authorization` headers and `prompt`/`messages` JSON fields before notarization (`mode="mpc-tls-verified"`), and falls back explicitly to `redacted-digest-commitment` when no notary binary is configured.
    - Signed with **triple-hybrid Ed25519 + ML-DSA-87 + SLH-DSA**, offline-verified `drand` quicknet **BLS12-381**, and **Sigstore Rekor** anchoring.
-   - **Live CLI & Reference Receipt:**
+   - **Live CLI & Reference Receipts:**
      ```bash
+     # Build real Rust TLSNotary MPC-TLS binaries (requires Rust 1.95+):
+     cargo build --release --manifest-path tools/vpp-tlsn/Cargo.toml
+
+     # Run VPP-Closed audit with real MPC-TLS proofs:
      python -m vpp closed-spot-check artifacts/runs/HuggingFaceTB__SmolLM2-135M/receipt.json \
-       --base-url https://openrouter.ai/api/v1 --zkapi-lease-url <zkapi-url> --pq --anchor
-     python -m vpp verify-closed artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json
+       --base-url https://openrouter.ai/api/v1 --zkapi-lease-url <zkapi-url> \
+       --tlsn-notary-url 127.0.0.1:7047 --tlsn-notary-pubkey <secp256k1-hex> \
+       --tlsn-prover-bin tools/vpp-tlsn/target/release/vpp-tlsn-prover \
+       --tlsn-verifier-bin tools/vpp-tlsn/target/release/vpp-tlsn-verifier \
+       --pq --anchor
+
+     # Verify offline (including all 16 real .tlsn MPC-TLS presentations):
+     VPP_TLSN_CA_CERT_DER=artifacts/challenges/tlsn_smollm2_mpc/local_test_ca.der \
+       python -m vpp verify-closed artifacts/challenges/HuggingFaceTB__SmolLM2-135M_mpc_tls_live.json \
+       --tlsn-verifier-bin tools/vpp-tlsn/target/release/vpp-tlsn-verifier
      ```
-     Live third-party closed-model audit (`gpt-5.6-luna` on `https://api.openai.com/v1/chat/completions`, `top_logprobs=5`, `drand` quicknet round `34857705`, 20 causal probes: 4 exact + 16 censored tail lower bounds, triple-hybrid PQ, Rekor `logIndex=4426898731`): `artifacts/challenges/openai__gpt-5.6-luna_closed_spotcheck_live.json` (baseline receipt Rekor `logIndex=4426891881`: `artifacts/runs/openai__gpt-5.6-luna/receipt.json`).
-     Live cross-hardware reference receipt (Modal L40S CUDA vs Apple Silicon MPS HTTP API, `drand` quicknet round `34857443`, 32 probes: 25 exact + 7 censored tail lower bounds, 32/32 rotating `zkAPI` leases, triple-hybrid PQ, Rekor `logIndex=4426704447`): `artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json`.
+     - **Live `mpc-tls-verified` reference receipt (`tlsn v0.1.0-beta.1`):** `artifacts/challenges/HuggingFaceTB__SmolLM2-135M_mpc_tls_live.json` — 16 real `.tlsn` MPC-TLS presentations (`artifacts/challenges/tlsn_smollm2_mpc/probe_0000..0015.tlsn`, `Authorization` + `prompt` redacted, 16/16 rotating `zkAPI` keys, 13 exact + 3 censored tail lower bounds, `drand` quicknet round `34858768`, triple-hybrid PQ, Rekor `logIndex=4427905673`).
+     - **Live third-party closed-model audit (`gpt-5.6-luna`):** `artifacts/challenges/openai__gpt-5.6-luna_closed_spotcheck_live.json` (`https://api.openai.com/v1/chat/completions`, `top_logprobs=5`, `drand` quicknet round `34857705`, 20 causal probes: 4 exact + 16 censored tail lower bounds, triple-hybrid PQ, Rekor `logIndex=4426898731`; baseline receipt Rekor `logIndex=4426891881`: `artifacts/runs/openai__gpt-5.6-luna/receipt.json`).
+     - **Live cross-hardware reference receipt:** `artifacts/challenges/HuggingFaceTB__SmolLM2-135M_closed_spotcheck_live.json` (Modal L40S CUDA vs Apple Silicon MPS HTTP API, `drand` quicknet round `34857443`, 32 probes: 25 exact + 7 censored tail lower bounds, 32/32 rotating `zkAPI` leases, triple-hybrid PQ, Rekor `logIndex=4426704447`).
 
 ## What's new in VPP v0.3 (Cryptographic Hardening)
 

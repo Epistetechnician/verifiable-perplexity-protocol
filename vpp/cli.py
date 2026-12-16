@@ -368,7 +368,7 @@ def cmd_closed_spot_check(args: argparse.Namespace) -> int:
         key_provider = ZkApiKeyLeaseProvider(args.zkapi_lease_url)
         key_lease_mode = "zkapi-ephemeral"
 
-    host = urlparse(args.base_url).netloc or args.base_url
+    host = urlparse(args.base_url).hostname or urlparse(args.base_url).netloc or args.base_url
     tlsn_prover = None
     if args.tlsn_notary_url and args.tlsn_notary_pubkey:
         tlsn_prover = TLSNotaryProverClient(

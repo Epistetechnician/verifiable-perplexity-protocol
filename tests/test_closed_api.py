@@ -8,6 +8,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+import pytest
+
 from vpp.canon import canonical_digest
 from vpp.challenge import DRAND_QUICKNET_CHAIN_HASH, DrandBeacon
 from vpp.leaves import save_nll_leaves
@@ -417,6 +419,37 @@ sys.exit(0)
     )
     assert not ok_tampered
     assert "sha256 mismatch" in msg_tampered
+
+
+def test_committed_live_mpc_tls_verified_receipt_verifies_offline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify the real Rust tlsn v0.1.0-beta.1 mpc-tls-verified receipt offline."""
+    root = Path(__file__).resolve().parents[1]
+    receipt_path = root / "artifacts" / "challenges" / "HuggingFaceTB__SmolLM2-135M_mpc_tls_live.json"
+    assert receipt_path.exists()
+    data = json.loads(receipt_path.read_text(encoding="utf-8"))
+    att = data["tlsn_attestation"]
+    assert att["mode"] == "mpc-tls-verified"
+    assert att["probe_count"] == 16
+    assert len(att["presentations"]) == 16
+
+    ca_der = root / "artifacts" / "challenges" / "tlsn_smollm2_mpc" / "local_test_ca.der"
+    monkeypatch.setenv("VPP_TLSN_CA_CERT_DER", str(ca_der))
+
+    verifier_bin = root / "tools" / "vpp-tlsn" / "target" / "release" / "vpp-tlsn-verifier"
+    ok, msg = verify_closed_spot_check_receipt(
+        data,
+        tlsn_verifier_bin=str(verifier_bin) if verifier_bin.exists() else None,
+        expected_notary_pubkey_hex=att["notary_pubkey_hex"],
+    )
+    assert ok, msg
+
+    # Ensure zero leaked ephemeral zkAPI keys in any persisted .tlsn presentation
+    for entry in att["presentations"]:
+        raw = (root / entry["presentation_path"]).read_bytes()
+        assert b"zkapi-ephemeral-" not in raw
+
 
 
 

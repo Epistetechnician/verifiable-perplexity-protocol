@@ -6,3 +6,4 @@ __pycache__/
 # large corpus text and leaf dumps are mirrored on HF: Episte/vpp-t1-artifacts
 artifacts/corpus/*/documents.jsonl
 artifacts/runs/*/nll_leaves.bin.zst
+tools/vpp-tlsn/target/
