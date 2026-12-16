@@ -20,3 +20,7 @@ artifacts/runs/allenai__OLMo-2-1124-7B/receipt.json:generic-api-key:124
 artifacts/leaderboard.json:generic-api-key:125
 artifacts/leaderboard.json:generic-api-key:382
 artifacts/leaderboard.json:generic-api-key:509
+artifacts/multidomain_runs/Qwen__Qwen2.5-7B/receipt.json:generic-api-key:137
+artifacts/multidomain_runs/allenai__OLMo-2-1124-7B/receipt.json:generic-api-key:139
+artifacts/multidomain_runs/Qwen__Qwen3-8B-Base/receipt.json:generic-api-key:139
+artifacts/multidomain_runs/Qwen__Qwen3-4B-Base/receipt.json:generic-api-key:140

@@ -1,0 +1,11 @@
+{
+  "byte_count": 2581410,
+  "contamination_note": "Common Crawl snapshots may re-crawl evergreen web pages that existed prior to the crawl freeze date; temporal separation is strong for new content published after model training cutoffs but does not guarantee zero overlap with older unchanged pages.",
+  "dataset": "multi-domain:fineweb+codeparrot-clean-valid+arxiv-2026",
+  "dataset_config": "web-code-math-canary-v1",
+  "dataset_revision": "2026-12-16",
+  "document_count": 866,
+  "merkle_root": "187f96ffd60a64e996a3e763870196cd704b72dce9c8200e4bf9c1e868208216",
+  "scoring_spec_hash": "125351956b0193960e89581fdad89b8bd9340b80aec4c3f373692e74cb822232",
+  "snapshot_date": "2026-12-16"
+}

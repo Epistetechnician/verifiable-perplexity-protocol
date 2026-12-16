@@ -1,0 +1,42 @@
+[
+  {
+    "model": "Qwen/Qwen3-8B-Base",
+    "overall_bpb": 0.552763,
+    "web_bpb": 0.674013,
+    "code_bpb": 0.300808,
+    "math_bpb": 0.755965,
+    "canary_bpb": 3.646009,
+    "canary_status": "CLEAN",
+    "rekor_log_index": 4429633424
+  },
+  {
+    "model": "Qwen/Qwen2.5-7B",
+    "overall_bpb": 0.555424,
+    "web_bpb": 0.680964,
+    "code_bpb": 0.292086,
+    "math_bpb": 0.775474,
+    "canary_bpb": 3.631546,
+    "canary_status": "CLEAN",
+    "rekor_log_index": 4429625933
+  },
+  {
+    "model": "Qwen/Qwen3-4B-Base",
+    "overall_bpb": 0.5797,
+    "web_bpb": 0.70525,
+    "code_bpb": 0.321874,
+    "math_bpb": 0.784427,
+    "canary_bpb": 3.645979,
+    "canary_status": "CLEAN",
+    "rekor_log_index": 4429631617
+  },
+  {
+    "model": "allenai/OLMo-2-1124-7B",
+    "overall_bpb": 0.613379,
+    "web_bpb": 0.684792,
+    "code_bpb": 0.4188,
+    "math_bpb": 0.836246,
+    "canary_bpb": 3.679974,
+    "canary_status": "CLEAN",
+    "rekor_log_index": 4429635371
+  }
+]

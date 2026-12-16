@@ -2,7 +2,7 @@
 
 Open-source, end-to-end verifiable measurement of pretraining cross-entropy loss.
 Design: [`docs/RFC-008.md`](docs/RFC-008.md) ·
-Specification: [`SPEC.md`](SPEC.md) · Launch writeup: [`writeup/LAUNCH.md`](writeup/LAUNCH.md) ·
+Specification: [`SPEC.md`](SPEC.md) · Technical paper: [`writeup/PAPER.md`](writeup/PAPER.md) · Launch writeup: [`writeup/LAUNCH.md`](writeup/LAUNCH.md) ·
 Interactive WebCrypto Verifier: [`docs/index.html`](docs/index.html)
 
 **Claim ceilings:** `MachineAttested-T1-OpenWeight` (open-weight models) and
@@ -115,6 +115,17 @@ Corpus: `artifacts/corpus/63edfd345441a11b` (`HuggingFaceFW/fineweb` `CC-MAIN-20
 | `HuggingFaceTB/SmolLM2-135M` | **0.8885** | 0.8842 | 3.677 (`CLEAN`) | 2.8583 | `4426245421` | `artifacts/runs/HuggingFaceTB__SmolLM2-135M/receipt.json` |
 
 Live cross-hardware $O(k)$ spot-check (`drand` round `6731253`, Modal L40S CUDA `bfloat16` receipt verified on Apple Silicon MPS `bfloat16`): **31 / 1,521 windows re-executed (49.06× sublinear speedup)**, e-process verdict **`CONSISTENT`** (`max_ln(E) = 0.000`, `mean_diff = -0.005421 nats`), signed receipt at `artifacts/challenges/HuggingFaceTB__SmolLM2-135M_spotcheck_round_6731253.json`.
+
+### Multi-Domain Capability Breakdown (`web + code + math + canary`, Modal L40S, Triple-Hybrid PQ + Rekor)
+
+Corpus: `artifacts/corpus/187f96ffd60a64e9` (350 FineWeb `CC-MAIN-2025-26` + 250 `codeparrot-clean-valid` Python + 250 recent arXiv `math.PR`/`math.ST`/`cs.LG` + 16 synthetic canaries; 866 docs, `2,581,410` UTF-8 bytes).
+
+| Model | Overall BPB | Web BPB | Code BPB | Math BPB | Canary BPB | Rekor Log Index | Receipt |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| `Qwen/Qwen3-8B-Base` | **0.5528** | **0.6740** | 0.3008 | **0.7560** | 3.646 (`CLEAN`) | `4429633424` | `artifacts/multidomain_runs/Qwen__Qwen3-8B-Base/receipt.json` |
+| `Qwen/Qwen2.5-7B` | **0.5554** | 0.6810 | **0.2921** | 0.7755 | 3.632 (`CLEAN`) | `4429625933` | `artifacts/multidomain_runs/Qwen__Qwen2.5-7B/receipt.json` |
+| `Qwen/Qwen3-4B-Base` | **0.5797** | 0.7053 | 0.3219 | 0.7844 | 3.646 (`CLEAN`) | `4429631617` | `artifacts/multidomain_runs/Qwen__Qwen3-4B-Base/receipt.json` |
+| `allenai/OLMo-2-1124-7B` | **0.6134** | 0.6848 | 0.4188 | 0.8362 | 3.680 (`CLEAN`) | `4429635371` | `artifacts/multidomain_runs/allenai__OLMo-2-1124-7B/receipt.json` |
 
 ## Verify a receipt
 
