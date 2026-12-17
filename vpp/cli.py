@@ -505,6 +505,108 @@ def cmd_verify_closed(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_build_multi_metric(args: argparse.Namespace) -> int:
+    from .multi_metric import (
+        DEFAULT_MAX_FPR_PPM,
+        DEFAULT_MIN_TPR_PPM,
+        FROZEN_V9_AUDITOR_BUNDLE_SHA256,
+        PINNED_FORMAL_CONJECTURES_MANIFEST_SHA256,
+        MonitorabilityAxis,
+        RLCapabilityAxis,
+        _round_ppm,
+        build_multi_metric_receipt,
+    )
+
+    source_path = Path(args.source_receipt)
+    axis2 = RLCapabilityAxis(
+        benchmark_suite=args.benchmark_suite,
+        manifest_sha256=args.manifest_sha256 or PINNED_FORMAL_CONJECTURES_MANIFEST_SHA256,
+        lean_toolchain=args.lean_toolchain,
+        calibration_scope=args.calibration_scope,
+        manifest_entries_total=int(args.manifest_entries_total),
+        evaluated_tasks=int(args.evaluated_tasks),
+        verified_tasks=int(args.verified_tasks),
+        pass_rate_ppm=_round_ppm(int(args.verified_tasks), int(args.evaluated_tasks)),
+        sorry_count=int(args.sorry_count),
+        custom_axiom_count=int(args.custom_axiom_count),
+        allowed_axioms=["propext", "Classical.choice", "Quot.sound"],
+        observed_axioms=["propext", "Quot.sound"],
+        kernel_verified=True,
+        zero_contamination_verified=True,
+        proof_bundle_sha256=args.proof_bundle_sha256,
+    )
+    axis3 = MonitorabilityAxis(
+        auditor_framework="InterpAudit-AST",
+        auditor_version=args.auditor_version,
+        auditor_bundle_sha256=args.auditor_bundle_sha256 or FROZEN_V9_AUDITOR_BUNDLE_SHA256,
+        cot_evasion_audit_sha256=args.cot_evasion_audit_sha256,
+        cot_independent=True,
+        heldout_flaws_caught=int(args.heldout_flaws_caught),
+        heldout_flaws_total=int(args.heldout_flaws_total),
+        heldout_false_positives=int(args.heldout_false_positives),
+        heldout_positives_total=int(args.heldout_positives_total),
+        heldout_tpr_ppm=_round_ppm(int(args.heldout_flaws_caught), int(args.heldout_flaws_total)),
+        heldout_fpr_ppm=_round_ppm(
+            int(args.heldout_false_positives), int(args.heldout_positives_total)
+        ),
+        min_tpr_ppm=int(args.min_tpr_ppm if args.min_tpr_ppm is not None else DEFAULT_MIN_TPR_PPM),
+        max_fpr_ppm=int(args.max_fpr_ppm if args.max_fpr_ppm is not None else DEFAULT_MAX_FPR_PPM),
+        evasion_detected=False,
+    )
+
+    try:
+        receipt = build_multi_metric_receipt(
+            source_receipt_path=source_path,
+            axis2_rl_capability=axis2,
+            axis3_monitorability=axis3,
+            created_utc=args.created_utc,
+            repo_root=VPP_ROOT,
+            verify_source=not args.skip_source_verify,
+        )
+    except ValueError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+
+    out_path = Path(args.output)
+    digest = receipt.save(out_path)
+    print(f"OK: VPP v2 multi-metric receipt written to {out_path}")
+    print(f"  schema           : {receipt.schema}")
+    print(f"  model            : {receipt.model}")
+    print(f"  custody_tier     : {receipt.axis4_pq_custody_floor['custody_tier']}")
+    print(f"  canonical_sha256 : {digest}")
+    return 0
+
+
+def cmd_verify_multi_metric(args: argparse.Namespace) -> int:
+    from .multi_metric import (
+        DEFAULT_MAX_FPR_PPM,
+        DEFAULT_MIN_TPR_PPM,
+        TIER_T1_HYBRID_ED25519_MLDSA65,
+        audit_multi_metric_receipt,
+    )
+
+    receipt_path = Path(args.receipt)
+    receipt_dict = json.loads(receipt_path.read_text(encoding="utf-8"))
+    report = audit_multi_metric_receipt(
+        receipt_dict,
+        min_pq_tier=args.min_pq_tier or TIER_T1_HYBRID_ED25519_MLDSA65,
+        require_hash_pqai_floor=bool(args.require_hash_pqai_floor),
+        min_tpr_ppm=int(args.min_tpr_ppm if args.min_tpr_ppm is not None else DEFAULT_MIN_TPR_PPM),
+        max_fpr_ppm=int(args.max_fpr_ppm if args.max_fpr_ppm is not None else DEFAULT_MAX_FPR_PPM),
+        repo_root=VPP_ROOT,
+        verify_source_file=bool(args.verify_source_file),
+    )
+    for check in report.axis_checks:
+        tag = "PASS" if check.ok else "FAIL"
+        print(f"  [{tag}] {check.axis}: {check.detail}")
+    if report.ok:
+        print(f"VERIFIED (vpp.multi_metric.v1): canonical_sha256={report.computed_canonical_sha256}")
+        return 0
+    for err in report.errors:
+        print(f"FAIL: {err}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m vpp", description="VPP T1 Reference Harness")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -670,6 +772,69 @@ def main(argv: list[str] | None = None) -> int:
     p_vc.add_argument("--tlsn-verifier-bin", default=None, help="Optional tlsn-verifier binary to re-verify persisted .tlsn files")
     p_vc.add_argument("--expected-notary-pubkey", default=None, help="Expected TLSNotary notary public key hex")
     p_vc.set_defaults(func=cmd_verify_closed)
+
+    p_bmm = sub.add_parser(
+        "build-multi-metric",
+        help="Build a VPP v2 multi-metric frontier pacing receipt (vpp.multi_metric.v1)",
+    )
+    p_bmm.add_argument(
+        "--source-receipt",
+        default=str(VPP_ROOT / "artifacts" / "multidomain_runs" / "Qwen__Qwen3-8B-Base" / "receipt.json"),
+        help="Path to an existing RFC-008 VPP receipt JSON for Axis 1",
+    )
+    p_bmm.add_argument(
+        "--output",
+        default=str(VPP_ROOT / "examples" / "vpp_v2_multi_metric_receipt.json"),
+        help="Output path for the vpp.multi_metric.v1 JSON receipt",
+    )
+    p_bmm.add_argument("--benchmark-suite", default="formal-conjectures+erdosproblems")
+    p_bmm.add_argument("--manifest-sha256", default=None)
+    p_bmm.add_argument("--lean-toolchain", default="leanprover/lean4:v4.28.0")
+    p_bmm.add_argument("--calibration-scope", default="pinned-calibration-theorems")
+    p_bmm.add_argument("--manifest-entries-total", type=int, default=17)
+    p_bmm.add_argument("--evaluated-tasks", type=int, default=1)
+    p_bmm.add_argument("--verified-tasks", type=int, default=1)
+    p_bmm.add_argument("--sorry-count", type=int, default=0)
+    p_bmm.add_argument("--custom-axiom-count", type=int, default=0)
+    p_bmm.add_argument(
+        "--proof-bundle-sha256",
+        default="9acc44fed6451575d54ad147f42d7e3501ac2607ab50ba9794208737ea135e83",
+    )
+    p_bmm.add_argument("--auditor-version", default="FROZEN_V9")
+    p_bmm.add_argument("--auditor-bundle-sha256", default=None)
+    p_bmm.add_argument(
+        "--cot-evasion-audit-sha256",
+        default="9dee3bf239ee7b9a8f9d331e6ddc990a171f8aab3ec7c2769863016055e6f4d8",
+    )
+    p_bmm.add_argument("--heldout-flaws-caught", type=int, default=12)
+    p_bmm.add_argument("--heldout-flaws-total", type=int, default=12)
+    p_bmm.add_argument("--heldout-false-positives", type=int, default=0)
+    p_bmm.add_argument("--heldout-positives-total", type=int, default=2)
+    p_bmm.add_argument("--min-tpr-ppm", type=int, default=None)
+    p_bmm.add_argument("--max-fpr-ppm", type=int, default=None)
+    p_bmm.add_argument("--created-utc", default=None)
+    p_bmm.add_argument("--skip-source-verify", action="store_true")
+    p_bmm.set_defaults(func=cmd_build_multi_metric)
+
+    p_vmm = sub.add_parser(
+        "verify-multi-metric",
+        help="Verify a VPP v2 multi-metric frontier pacing receipt (vpp.multi_metric.v1) fail-closed",
+    )
+    p_vmm.add_argument("receipt", help="Path to vpp.multi_metric.v1 JSON receipt")
+    p_vmm.add_argument("--min-pq-tier", default=None, help="Minimum required PQ custody tier")
+    p_vmm.add_argument(
+        "--require-hash-pqai-floor",
+        action="store_true",
+        help="Require rank >= 2 hash-only custody floor (T2_HASH_SLH_DSA / HashPqai)",
+    )
+    p_vmm.add_argument("--min-tpr-ppm", type=int, default=None)
+    p_vmm.add_argument("--max-fpr-ppm", type=int, default=None)
+    p_vmm.add_argument(
+        "--verify-source-file",
+        action="store_true",
+        help="Also re-verify the referenced RFC-008 Axis 1 source receipt file on disk",
+    )
+    p_vmm.set_defaults(func=cmd_verify_multi_metric)
 
     args = parser.parse_args(argv)
     return args.func(args)

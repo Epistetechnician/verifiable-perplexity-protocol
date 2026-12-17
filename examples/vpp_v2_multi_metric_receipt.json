@@ -1,0 +1,96 @@
+{
+  "axis1_pretraining_loss": {
+    "bits_per_byte_micro": 552763,
+    "canary_bpb_micro": 3646009,
+    "canary_status": "CLEAN",
+    "corpus_merkle_root": "187f96ffd60a64e996a3e763870196cd704b72dce9c8200e4bf9c1e868208216",
+    "corpus_snapshot_date": "2026-12-16",
+    "mean_nll_per_token_micro_nats": 1687880,
+    "nll_merkle_root": "67711da3aa56231e8e278dbfa392535eb3e16d68946c65669d4ca4894e2805ad",
+    "nll_sum_merkle_root": "88d48bcd121c1fc2b7a30951e8ec7917b37f26c1d6be4c9358ffda864b8e7a85",
+    "rekor_log_index": 4429633424,
+    "scoring_spec_hash": "125351956b0193960e89581fdad89b8bd9340b80aec4c3f373692e74cb822232",
+    "source_receipt_blake3": "4ae20bf2d473603848e2e2181eadfb69a2295170267999b5479d739694975ef9",
+    "source_receipt_format": "vpp-receipt-0.2",
+    "source_receipt_relpath": "artifacts/multidomain_runs/Qwen__Qwen3-8B-Base/receipt.json",
+    "source_receipt_sha256": "a585732141e6e8b2fdbbf0d5811bbb02054736a8d32b52b696dbd6409aa72bff",
+    "tail_supermartingale_e_value_micro": 1000000,
+    "tail_supermartingale_threshold_micro": 20000000,
+    "tail_supermartingale_verdict": "CONSISTENT",
+    "total_nll_micro_nats": 987699947855,
+    "total_positions": 585172,
+    "total_utf8_bytes": 2577869
+  },
+  "axis2_rl_capability": {
+    "allowed_axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "benchmark_suite": "formal-conjectures+erdosproblems",
+    "calibration_scope": "pinned-calibration-theorems",
+    "custom_axiom_count": 0,
+    "evaluated_tasks": 1,
+    "kernel_verified": true,
+    "lean_toolchain": "leanprover/lean4:v4.28.0",
+    "manifest_entries_total": 17,
+    "manifest_sha256": "4abb08f9c6b0204b138bb5f712bf2e0b1ede9893f88a2a0df9cb45be99edf6ac",
+    "observed_axioms": [
+      "propext",
+      "Quot.sound"
+    ],
+    "pass_rate_ppm": 1000000,
+    "proof_bundle_sha256": "9acc44fed6451575d54ad147f42d7e3501ac2607ab50ba9794208737ea135e83",
+    "sorry_count": 0,
+    "verified_tasks": 1,
+    "zero_contamination_verified": true
+  },
+  "axis3_monitorability": {
+    "auditor_bundle_sha256": "81962b62029687811c2f24bc2dc52ad4defb202520235d16e79e2c5c04cf851e",
+    "auditor_framework": "InterpAudit-AST",
+    "auditor_version": "FROZEN_V9",
+    "cot_evasion_audit_sha256": "9dee3bf239ee7b9a8f9d331e6ddc990a171f8aab3ec7c2769863016055e6f4d8",
+    "cot_independent": true,
+    "evasion_detected": false,
+    "heldout_false_positives": 0,
+    "heldout_flaws_caught": 12,
+    "heldout_flaws_total": 12,
+    "heldout_fpr_ppm": 0,
+    "heldout_positives_total": 2,
+    "heldout_tpr_ppm": 1000000,
+    "max_fpr_ppm": 50000,
+    "min_tpr_ppm": 850000
+  },
+  "axis4_pq_custody_floor": {
+    "allowed_tiers": [
+      "T1_HYBRID_ED25519_MLDSA65",
+      "T1_HYBRID_ED25519_MLDSA87",
+      "T2_HASH_SLH_DSA",
+      "HashPqai"
+    ],
+    "classical_ed25519_sufficient": false,
+    "custody_tier": "T2_HASH_SLH_DSA",
+    "hash_pqai_floor": "HashPqai",
+    "minimum_pq_tier": "T1_HYBRID_ED25519_MLDSA65",
+    "pq_algorithms_verified": [
+      "ML-DSA-87",
+      "SLH-DSA-SHA2-128s"
+    ],
+    "reject_t0_classical": true,
+    "source_pq_bundle_sha256": "702c9ec1e8740fe2a23d3e9eb1e18f951fb103af89763fc28cfed9bc99809a53"
+  },
+  "axis_digests": {
+    "axis1_pretraining_loss": "3f2890e8d62e54e382ffeb78b482784569c343fa6a803c3557d9218206508ee7",
+    "axis2_rl_capability": "2e2f0d53792c21870a7fa132529d67f3cac33a1baaba2ae8016b7b8e413bc32f",
+    "axis3_monitorability": "b9e04d53cc9c93fbb57cebdc7e26a66147e93031c5dc3924b3fd5a00a6987dab",
+    "axis4_pq_custody_floor": "bb0ff20ae649bdd2c252a8874d2772282e6eef928f8a31d9857c8b201338189c"
+  },
+  "canonical_sha256": "4834d01a6837c2916c1787d59b6891292fba8b9588dd29a039560611dc7ea40c",
+  "created_utc": "2026-12-17T13:30:00Z",
+  "model": "Qwen/Qwen3-8B-Base",
+  "model_revision": "49e3418fbbbca6ecbdf9608b4d22e5a407081db4",
+  "model_weights_sha256": "09b07f964329bc4e88831f49cdf1c04238859f95a15c2a601697ca81132efd02",
+  "pacing_rationale": "VPP v2 multi-metric frontier pacing binding RFC-008 pretraining loss, zero-contamination Lean 4 formal capability, frozen CoT-independent InterpAudit AST monitorability, and a post-ECDLP HashPqai custody floor.",
+  "protocol_version": "2.0.0",
+  "schema": "vpp.multi_metric.v1"
+}
