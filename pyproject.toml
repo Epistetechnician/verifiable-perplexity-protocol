@@ -12,7 +12,8 @@ requires-python = ">=3.10"
 authors = [{ name = "Shaan Patel" }]
 dependencies = [
     "blake3>=1.0.0",
-    "cryptography>=42.0.0",
+    "cryptography>=44.0.0",
+    "py-ecc>=7.0.0",
     "zstandard>=0.23.0",
 ]
 
