@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verifiable-perplexity-protocol"
+version = "0.4.0"
+description = "Open-source end-to-end verifiable measurement of pretraining cross-entropy loss with post-cutoff corpus commitments, beacon-challenged Merkle proofs, and signed hash-chained receipts."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [{ name = "Shaan Patel" }]
+dependencies = [
+    "blake3>=1.0.0",
+    "cryptography>=44.0.0",
+    "py-ecc>=7.0.0",
+    "zstandard>=0.23.0",
+]
+
+[project.optional-dependencies]
+ml = [
+    "torch>=2.1",
+    "transformers>=4.40",
+    "datasets>=2.18",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+vpp = "vpp.cli:main"
+
+[project.urls]
+Homepage = "https://epistetechnician.github.io/verifiable-perplexity-protocol/"
+Repository = "https://github.com/Epistetechnician/verifiable-perplexity-protocol"
+Issues = "https://github.com/Epistetechnician/verifiable-perplexity-protocol/issues"
+
+[tool.setuptools.packages.find]
+include = ["vpp*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
