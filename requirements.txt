@@ -1,7 +1,7 @@
 # VPP v0.1 reference environment (exact pins of the producing environment).
 # Bitwise reproduction of the published receipts requires matching torch/transformers
 # versions AND the same GPU architecture + dtype (see SPEC.md section 7).
-torch==2.12.0
+torch==2.13.0
 transformers==5.24.1
 datasets==4.8.5
 blake3>=1.0.0
