@@ -3,7 +3,7 @@
 # versions AND the same GPU architecture + dtype (see SPEC.md section 7).
 torch==2.12.0
 transformers==5.24.1
-datasets==4.8.5
+datasets==5.0.1
 blake3>=1.0.0
 cryptography>=48.0.0
 # modal only needed for workers/modal_vpp_eval.py cloud execution, not for verify/replication
